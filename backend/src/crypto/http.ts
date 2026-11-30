@@ -39,7 +39,7 @@ async function readBody(req: IncomingMessage, max: number): Promise<string> {
 
 const STATUS: Record<string, number> = {
   unauthenticated: 401, forbidden: 403, kyc_required: 403, account_restricted: 403, not_found: 404, insufficient_funds: 422,
-  limit_exceeded: 422, link_expired: 410, over_target: 422, invalid_amount: 422, reference_required: 422, method_unavailable: 422, feature_disabled: 409, address_unavailable: 502, invalid_destination: 422, asset_unavailable: 422, bank_required: 422, bank_not_linked: 422, try_later: 503,
+  limit_exceeded: 422, link_expired: 410, over_target: 422, invalid_amount: 422, reference_required: 422, method_unavailable: 422, feature_disabled: 409, address_unavailable: 502, invalid_destination: 422, asset_unavailable: 422, bank_required: 422, bank_not_linked: 422, try_later: 503, rate_limited: 429,
 };
 
 /** Customer-safe error: code + plain message, never provider wording. */
@@ -56,10 +56,17 @@ export function createCryptoHttp(d: HttpDeps): Server {
     const h = req.headers.authorization;
     const p = verifySupabaseJwt(h?.startsWith('Bearer ') ? h.slice(7) : null, d.jwtSecret);
     if (!p) throw new ApiError('unauthenticated', 'Please log in to continue.', 401);
+    if (!perUser.take(p.userId) || (req.method === 'POST' && !perUserWrites.take(p.userId))) {
+      throw new ApiError('rate_limited', 'Too many requests. Please wait a minute and try again.', 429);
+    }
     return p;
   };
 
   const checkoutLimit = new RateLimiter(10, 60_000);
+  // Per customer: protects the shared provider rate limits (address
+  // generation is 5/minute for the whole integration) from one account.
+  const perUser = new RateLimiter(60, 60_000);
+  const perUserWrites = new RateLimiter(10, 60_000);
   return createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = url.pathname;

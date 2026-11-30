@@ -479,6 +479,8 @@ describe('business webhooks: signed, retried, never to private addresses', () =>
   test('the sender refuses http, private and metadata addresses (SSRF guard)', async () => {
     assert.ok(isPrivateAddress('10.1.2.3') && isPrivateAddress('169.254.169.254') && isPrivateAddress('::1') && isPrivateAddress('100.64.0.1'));
     assert.equal(isPrivateAddress('102.89.1.1'), false);
+    for (const a of ['::127.0.0.1', '64:ff9b::a9fe:a9fe', '2002:a9fe:a9fe::1', '2001:0:4136:e378::1', 'fec0::1', '::ffff:7f00:1']) assert.ok(isPrivateAddress(a), a);
+    assert.equal(isPrivateAddress('2001:4860:4860::8888'), false);
     const s = createSender({ lookup: async () => [{ address: '10.0.0.5', family: 4 }] });
     assert.match((await s('https://evil.example.com/x', {}, '{}')).error!, /private/);
     assert.match((await createSender()('http://example.com/x', {}, '{}')).error!, /https/);

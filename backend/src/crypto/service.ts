@@ -393,7 +393,7 @@ export class CryptoService {
 
   /** Fee and payout preview shown before the customer confirms. */
   async quoteWithdrawal(userId: string, b: WithdrawalBody) {
-    const cur = b.currency.toUpperCase();
+    const cur = checkWithdrawalCurrency(b);
     const amount = BigInt(b.amount_minor);
     const [{ fee }] = await this.db.query<{ fee: string }>('select knock.crypto_fee($1, $2, $3) as fee',
       [b.kind === 'crypto' ? 'crypto_withdrawal' : 'bank_withdrawal', cur, amount.toString()]);
@@ -429,6 +429,11 @@ export class CryptoService {
    */
   async createWithdrawal(userId: string, idempotencyKey: string, b: WithdrawalBody) {
     if (!idempotencyKey || idempotencyKey.length < 16) throw new ApiError('bad_request', 'Idempotency-Key header is required');
+    checkWithdrawalCurrency(b);
+    // Only the fields the customer may choose. Fee bearer, quoted fee and
+    // provider are decided server-side (the database also enforces this).
+    b = { kind: b.kind, currency: b.currency, amount_minor: b.amount_minor, asset: b.asset, network: b.network, destination_address: b.destination_address,
+          fee_level: b.fee_level, bank_account_id: b.bank_account_id, narration: b.narration, crypto_amount: b.crypto_amount } as WithdrawalBody;
     if (b.kind === 'crypto') {
       const v = await this.provider.validateAddress(b.asset!.toUpperCase(), b.network ? b.network.toUpperCase() : null, b.destination_address!);
       if (!v.valid) throw new ApiError('invalid_destination', 'That wallet address is not valid for this asset and network.');
@@ -444,6 +449,12 @@ export class CryptoService {
     const won = await this.db.query<{ r: boolean }>('select knock.begin_withdrawal_submission($1) as r', [id]);
     const [w] = await this.db.query<any>('select * from knock.provider_withdrawals where id = $1', [id]);
     if (!won[0].r) return w; // someone else is submitting or already did
+    if (w.kind === 'crypto' && w.currency !== 'USD') {
+      // The provider takes a USD amount. Never send a crypto withdrawal that
+      // was reserved in another currency: release it instead.
+      await this.db.tx((q) => call(q, 'release_withdrawal', id, 'not_submitted', 'crypto withdrawals must be reserved in USD', 'currency_mismatch', '{}'));
+      return (await this.db.query<any>('select * from knock.provider_withdrawals where id = $1', [id]))[0];
+    }
     let res: SubmitOutcome;
     try {
       res = w.kind === 'crypto'
@@ -574,6 +585,19 @@ export class CryptoService {
       throw e;
     }
   }
+}
+
+/**
+ * Crypto withdrawals are sent to the provider as a USD amount, so they must
+ * be reserved from the USD balance. Amounts are whole minor units.
+ */
+export function checkWithdrawalCurrency(b: WithdrawalBody): string {
+  if (!b || (b.kind !== 'crypto' && b.kind !== 'bank')) throw new ApiError('bad_request', 'kind must be crypto or bank');
+  const cur = String(b.currency ?? '').toUpperCase();
+  if (!/^[A-Z]{3}$/.test(cur)) throw new ApiError('bad_request', 'currency is required');
+  if (!/^[1-9][0-9]{0,30}$/.test(String(b.amount_minor ?? ''))) throw new ApiError('invalid_amount', 'Enter a valid amount.');
+  if (b.kind === 'crypto' && cur !== 'USD') throw new ApiError('bad_request', 'Crypto withdrawals are made from your USD balance.');
+  return cur;
 }
 
 export interface WithdrawalBody {
