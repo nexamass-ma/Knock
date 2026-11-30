@@ -31,6 +31,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.appWatch;
     return Scaffold(
+      backgroundColor: Colors.white,
       body: ApiView(
         load: load,
         skeleton: const SafeArea(child: Padding(padding: EdgeInsets.all(20), child: SkeletonList())),
@@ -79,10 +80,14 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
+/// The money header: one solid KNOCK-green block that holds the balance and
+/// the main money actions. Everything below it sits on plain white.
 class _Hero extends StatelessWidget {
   const _Hero({required this.wallet, required this.app});
   final Json wallet;
   final AppController app;
+
+  static const _onGreenSoft = Color(0xD9FFFFFF); // 85% white
 
   @override
   Widget build(BuildContext context) {
@@ -92,71 +97,213 @@ class _Hero extends StatelessWidget {
     final crypto = wallet['cryptoValue'] as int;
     final cur = app.currency;
     final shell = ShellScope.of(context);
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: KnockColors.cardGradient,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(KnockRadius.xl)),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, KnockSpace.gutter, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(KnockSpace.md, KnockSpace.xs, KnockSpace.md, 0),
+        child: Container(
+          key: const ValueKey('home-money-header'),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: KnockColors.green,
+            borderRadius: BorderRadius.circular(KnockRadius.xl - 4),
+            boxShadow: [BoxShadow(color: KnockColors.green.withValues(alpha: 0.28), blurRadius: 24, offset: const Offset(0, 10))],
+          ),
+          child: Stack(
             children: [
-              Row(children: [
-                const MenuButton(),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(Fmt.greeting(DateTime.now()), style: KnockText.caption.copyWith(color: Colors.white70)),
-                    Text('Welcome back, ${app.firstName}', style: KnockText.headline, overflow: TextOverflow.ellipsis),
-                  ]),
-                ),
-                BellButton(onTap: () => Nav.notifications(context)),
-              ]),
+              // Soft background shapes so the block is not a flat slab.
+              const Positioned(right: -70, top: -60, child: _Ring(size: 220)),
+              const Positioned(left: -50, bottom: -90, child: _Ring(size: 200)),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 22, 0, 0),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(key: shell?.walletKey, children: [
-                    Text('Available balance', style: KnockText.caption.copyWith(color: Colors.white70)),
-                    const SizedBox(width: 6),
-                    InkResponse(
-                      key: const ValueKey('toggle-balance'),
-                      radius: 18,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        app.toggleHideBalances();
-                      },
-                      child: Icon(app.hideBalances ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18, color: Colors.white70, semanticLabel: app.hideBalances ? 'Show balance' : 'Hide balance'),
+                padding: const EdgeInsets.fromLTRB(4, 6, KnockSpace.md, KnockSpace.lg),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        IconButtonTheme(
+                          data: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: Colors.white)),
+                          child: const MenuButton(),
+                        ),
+                        const SizedBox(width: 2),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(Fmt.greeting(DateTime.now()), style: KnockText.caption.copyWith(color: _onGreenSoft)),
+                              Text(
+                                'Welcome back, ${app.firstName}',
+                                style: KnockText.headline.copyWith(color: Colors.white),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        BellButton(onColor: true, onTap: () => Nav.notifications(context)),
+                      ],
                     ),
-                  ]),
-                  const SizedBox(height: 6),
-                  BalanceText(F.display(available, cur), hidden: app.hideBalances, style: KnockText.display),
-                  if (cur != 'NGN') Text('≈ settles as ${F.ngnExact(available)}', style: KnockText.caption.copyWith(color: Colors.white60)),
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 8, runSpacing: 6, children: [
-                    if (pending > 0) Tag('${app.hideBalances ? '•••' : F.ngn(pending)} incoming', color: KnockColors.orange, icon: Icons.schedule_rounded),
-                    if (bonus > 0) Tag('${app.hideBalances ? '•••' : F.ngn(bonus)} bonus', color: KnockColors.greenBright, icon: Icons.card_giftcard_rounded),
-                    if (crypto > 0) GestureDetector(onTap: () => Nav.crypto(context), child: Tag('${app.hideBalances ? '•••' : F.ngn(crypto)} in crypto', color: Colors.white70, icon: Icons.currency_bitcoin_rounded)),
-                  ]),
-                  const SizedBox(height: 18),
-                  Row(children: [
-                    Expanded(child: KnockButton(key: const ValueKey('home-deposit'), label: 'Deposit', icon: Icons.add_rounded, style: KnockButtonStyle.light, onPressed: () => Nav.deposit(context))),
-                    const SizedBox(width: 10),
-                    Expanded(child: KnockButton(key: const ValueKey('home-withdraw'), label: 'Withdraw', icon: Icons.north_east_rounded, style: KnockButtonStyle.secondary, onPressed: () => Nav.withdraw(context))),
-                  ]),
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    Expanded(child: _Pill(icon: Icons.sell_outlined, label: 'Sell', onTap: () => Nav.tab(context, ShellTab.trade))),
-                    const SizedBox(width: 10),
-                    Expanded(child: _Pill(icon: Icons.shopping_bag_outlined, label: 'Buy crypto', onTap: () => Nav.crypto(context, side: 'buy'))),
-                    const SizedBox(width: 10),
-                    Expanded(child: _Pill(key: shell?.ratesKey, icon: Icons.trending_up_rounded, label: 'Current Rates', onTap: () => Nav.rates(context))),
-                  ]),
-                ]),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: Column(
+                        children: [
+                          const SizedBox(height: 26),
+                          Row(
+                            key: shell?.walletKey,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Available balance',
+                                style: KnockText.caption.copyWith(color: _onGreenSoft, fontWeight: FontWeight.w500),
+                              ),
+                              const SizedBox(width: 6),
+                              InkResponse(
+                                key: const ValueKey('toggle-balance'),
+                                radius: 18,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  app.toggleHideBalances();
+                                },
+                                child: Icon(
+                                  app.hideBalances ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                  size: 18,
+                                  color: _onGreenSoft,
+                                  semanticLabel: app.hideBalances ? 'Show balance' : 'Hide balance',
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          BalanceText(
+                            F.display(available, cur),
+                            hidden: app.hideBalances,
+                            style: KnockText.display.copyWith(color: Colors.white, fontSize: 42),
+                          ),
+                          if (cur != 'NGN') Text('≈ settles as ${F.ngnExact(available)}', style: KnockText.caption.copyWith(color: _onGreenSoft)),
+                          if (pending > 0 || bonus > 0 || crypto > 0) ...[
+                            const SizedBox(height: 10),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                if (pending > 0) Tag('${app.hideBalances ? '•••' : F.ngn(pending)} incoming', color: KnockColors.orange, fill: Colors.white, icon: Icons.schedule_rounded),
+                                if (bonus > 0) Tag('${app.hideBalances ? '•••' : F.ngn(bonus)} bonus', color: KnockColors.greenBright, fill: Colors.white, icon: Icons.card_giftcard_rounded),
+                                if (crypto > 0)
+                                  GestureDetector(
+                                    onTap: () => Nav.crypto(context),
+                                    child: Tag(
+                                      '${app.hideBalances ? '•••' : F.ngn(crypto)} in crypto',
+                                      color: Colors.white,
+                                      fill: Colors.white.withValues(alpha: 0.16),
+                                      icon: Icons.currency_bitcoin_rounded,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(0, 20, 0, 16),
+                            child: Divider(height: 1, thickness: 1, color: Colors.white.withValues(alpha: 0.22)),
+                          ),
+                          Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _HeroButton(key: const ValueKey('home-deposit'), label: 'Deposit', icon: Icons.add_rounded, solid: true, onTap: () => Nav.deposit(context)),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: _HeroButton(key: const ValueKey('home-withdraw'), label: 'Withdraw', icon: Icons.north_east_rounded, onTap: () => Nav.withdraw(context)),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _Pill(icon: Icons.sell_outlined, label: 'Sell', onTap: () => Nav.tab(context, ShellTab.trade)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _Pill(
+                                      icon: Icons.shopping_bag_outlined,
+                                      label: 'Buy crypto',
+                                      onTap: () => Nav.crypto(context, side: 'buy'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _Pill(key: shell?.ratesKey, icon: Icons.trending_up_rounded, label: 'Rates', onTap: () => Nav.rates(context)),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Ring extends StatelessWidget {
+  const _Ring({required this.size});
+  final double size;
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: 0.07),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10), width: 18),
+      ),
+    ),
+  );
+}
+
+/// Deposit / Withdraw on the green header: white with green text, or
+/// translucent white with white text.
+class _HeroButton extends StatelessWidget {
+  const _HeroButton({super.key, required this.label, required this.icon, required this.onTap, this.solid = false});
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool solid;
+  @override
+  Widget build(BuildContext context) {
+    final fg = solid ? KnockColors.greenBright : Colors.white;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: solid ? Colors.white : Colors.white.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(KnockRadius.md),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(KnockRadius.md),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: SizedBox(
+            height: 50,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 20, color: fg),
+                const SizedBox(width: 6),
+                Text(label, style: KnockText.bodyStrong.copyWith(color: fg)),
+              ],
+            ),
           ),
         ),
       ),
@@ -171,7 +318,7 @@ class _Pill extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.black.withValues(alpha: 0.22),
+    color: Colors.black.withValues(alpha: 0.12),
     borderRadius: BorderRadius.circular(KnockRadius.pill),
     child: InkWell(
       borderRadius: BorderRadius.circular(KnockRadius.pill),
@@ -181,11 +328,20 @@ class _Pill extends StatelessWidget {
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 16, color: Colors.white),
-          const SizedBox(width: 6),
-          Flexible(child: Text(label, style: KnockText.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
-        ]),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: Colors.white),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                style: KnockText.caption.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -264,9 +420,9 @@ class _QuickActions extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         mainAxisSpacing: 14,
         crossAxisSpacing: 8,
-        childAspectRatio: 0.78,
+        childAspectRatio: 0.9,
         children: [
-          for (final (icon, label, onTap) in actions)
+          for (final (i, (icon, label, onTap)) in actions.indexed)
             Semantics(
               button: true,
               label: label,
@@ -282,8 +438,8 @@ class _QuickActions extends StatelessWidget {
                   Container(
                     width: 54,
                     height: 54,
-                    decoration: BoxDecoration(color: KnockColors.surfaceRaised, borderRadius: BorderRadius.circular(18), border: Border.all(color: KnockColors.stroke)),
-                    child: Icon(icon, color: KnockColors.greenBright, size: 24),
+                    decoration: BoxDecoration(color: i.isEven ? const Color(0xFFE6F7EC) : const Color(0xFFFFEEE4), shape: BoxShape.circle),
+                    child: Icon(icon, color: i.isEven ? KnockColors.greenBright : const Color(0xFFE5480A), size: 24),
                   ),
                   const SizedBox(height: 8),
                   Text(label, textAlign: TextAlign.center, maxLines: 2, style: KnockText.micro.copyWith(color: KnockColors.textPrimary, fontWeight: FontWeight.w500)),
@@ -308,7 +464,7 @@ class _WelcomeBonusCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 20),
       child: KnockCard(
-        gradient: const LinearGradient(colors: [Color(0xFF2A1A10), Color(0xFF14141A)]),
+        color: const Color(0xFFFFF4EC),
         onTap: () => Nav.rewards(context),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -346,7 +502,7 @@ class _Promos extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: KnockCard(
-                  gradient: const LinearGradient(colors: [Color(0xFF3A1606), Color(0xFF0F2A19)]),
+                  color: const Color(0xFFFFF4EC),
                   onTap: () => Nav.fireLoad(context),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
