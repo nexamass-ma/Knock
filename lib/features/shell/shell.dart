@@ -140,8 +140,9 @@ class MenuButton extends StatelessWidget {
 
 /// Bell with an unread dot that appears only when there are unread notifications.
 class BellButton extends StatelessWidget {
-  const BellButton({super.key, required this.onTap});
+  const BellButton({super.key, required this.onTap, this.onColor = false});
   final VoidCallback onTap;
+  final bool onColor;
   @override
   Widget build(BuildContext context) {
     final unread = context.appWatch.unread;
@@ -150,6 +151,7 @@ class BellButton extends StatelessWidget {
       icon: Icons.notifications_none_rounded,
       label: unread > 0 ? 'Notifications, $unread unread' : 'Notifications',
       badge: unread > 0,
+      onColor: onColor,
       onTap: onTap,
     );
   }

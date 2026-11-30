@@ -65,6 +65,7 @@ class GlassIconButton extends StatelessWidget {
     required this.onTap,
     this.size = 44,
     this.badge = false,
+    this.onColor = false,
   });
 
   final IconData icon;
@@ -72,6 +73,10 @@ class GlassIconButton extends StatelessWidget {
   final VoidCallback onTap;
   final double size;
   final bool badge;
+
+  /// True when the button sits on a coloured block (such as the green home
+  /// header): the icon turns white and the ring a little stronger.
+  final bool onColor;
 
   @override
   Widget build(BuildContext context) {
@@ -91,10 +96,10 @@ class GlassIconButton extends StatelessWidget {
                 height: size,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.10),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                  color: Colors.white.withValues(alpha: onColor ? 0.18 : 0.10),
+                  border: Border.all(color: Colors.white.withValues(alpha: onColor ? 0.28 : 0.12)),
                 ),
-                child: Icon(icon, size: size * 0.42, color: KnockColors.textPrimary),
+                child: Icon(icon, size: size * 0.42, color: onColor ? Colors.white : KnockColors.textPrimary),
               ),
               if (badge)
                 Positioned(
