@@ -54,12 +54,26 @@ android {
         }
     }
 
+    // Store builds: set KNOCK_UPLOAD_KEYSTORE (path), KNOCK_UPLOAD_KEYSTORE_PASSWORD,
+    // KNOCK_UPLOAD_KEY_ALIAS and KNOCK_UPLOAD_KEY_PASSWORD (CI secrets). The
+    // upload key is never committed. Without them, release builds use the
+    // public prototype key above.
+    val uploadKeystore = System.getenv("KNOCK_UPLOAD_KEYSTORE")
+    if (!uploadKeystore.isNullOrBlank()) {
+        signingConfigs.create("upload") {
+            storeFile = file(uploadKeystore)
+            storePassword = System.getenv("KNOCK_UPLOAD_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KNOCK_UPLOAD_KEY_ALIAS")
+            keyPassword = System.getenv("KNOCK_UPLOAD_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("prototype")
         }
         release {
-            signingConfig = signingConfigs.getByName("prototype")
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("prototype")
             // Prototype: keep R8 shrinking off until keep-rules for the
             // plugins are reviewed. Turn on for the store build.
             isMinifyEnabled = false

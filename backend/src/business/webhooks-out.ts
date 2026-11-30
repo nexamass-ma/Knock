@@ -40,7 +40,11 @@ export function isPrivateAddress(ip: string): boolean {
     const s = ip.toLowerCase();
     if (s === '::' || s === '::1') return true;
     if (s.startsWith('::ffff:')) return isPrivateAddress(s.slice(7));
-    return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(s);
+    // IPv4-compatible (::a.b.c.d), NAT64 (64:ff9b::), 6to4 (2002::), Teredo
+    // (2001:0::) and documentation (2001:db8::) all embed or reach addresses
+    // we cannot vet; unique-local, link-local, site-local and multicast are private.
+    if (/^::[0-9.]+$/.test(s) || /^64:ff9b:/.test(s) || /^2002:/.test(s) || /^2001:0?:/.test(s) || /^2001:db8:/.test(s)) return true;
+    return /^(fc|fd|fe[89ab]|fe[cdef]|ff)/.test(s);
   }
   return true;
 }

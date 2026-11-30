@@ -347,6 +347,28 @@ describe('withdrawals', () => {
     assert.equal(mock.requests.filter((r) => r.path === '/payments/withdraw/address').length, 1);
   });
 
+  test('security: a crypto withdrawal cannot be reserved in naira (provider sends USD)', async () => {
+    const ngnBefore = await bal(U.ada, 'user_available', 'NGN');
+    const body = { kind: 'crypto' as const, currency: 'NGN', amount_minor: '100000', asset: 'USDT', network: 'TRC20', destination_address: 'TRecipientTronAddressHere0000000009' };
+    await assert.rejects(svc.createWithdrawal(U.ada, 'k-ada-ngn-crypto-0001', body), /USD balance/);
+    await assert.rejects(svc.quoteWithdrawal(U.ada, body), /USD balance/);
+    // One reserved in naira some other way (e.g. a business payout) is released at the send step, never sent.
+    const sentBefore = mock.requests.filter((r) => r.path === '/payments/withdraw/address').length;
+    const r = await db.query<any>(`select knock.reserve_withdrawal($1, 'breet', $2::jsonb) as r`, [U.ada, JSON.stringify({ ...body, idempotency_key: 'k-ada-ngn-crypto-0002' })]);
+    const w = await svc.submitWithdrawal(r[0].r.withdrawal.id);
+    assert.equal(w.status, 'not_submitted');
+    assert.equal(mock.requests.filter((r) => r.path === '/payments/withdraw/address').length, sentBefore);
+    assert.equal(await bal(U.ada, 'user_available', 'NGN'), ngnBefore);
+  });
+
+  test('security: the client cannot choose who bears the provider fee', async () => {
+    const r = await db.query<any>(`select knock.reserve_withdrawal($1, 'breet', $2::jsonb) as r`, [U.ada, JSON.stringify({ kind: 'crypto', currency: 'USD', amount_minor: '100', asset: 'USDT', network: 'TRC20',
+      destination_address: 'TRecipientTronAddressHere0000000010', fee_bearer: 'business', idempotency_key: 'k-ada-feebearer-0001' })]);
+    const row = await q1(`select fee_bearer from knock.provider_withdrawals where id = $1`, [r[0].r.withdrawal.id]);
+    assert.equal(row.fee_bearer, null);
+    await db.query(`select knock.release_withdrawal($1, 'not_submitted', 'test', 'test', '{}')`, [r[0].r.withdrawal.id]);
+  });
+
   test('reversed only after the provider record confirms it; funds released then', async () => {
     const start = await usdBalance();
     const w = await svc.createWithdrawal(U.ada, 'k-ada-crypto-0000002', { kind: 'crypto', currency: 'USD', amount_minor: '1200', asset: 'USDT', network: 'TRC20', destination_address: 'TRecipientTronAddressHere0000000002' });
@@ -606,6 +628,22 @@ describe('customer API', () => {
     assert.equal(j.withdrawal.status, 'Withdrawal Submitted');
     assert.equal(JSON.stringify(j).includes('provider'), false);
     await deliverAndProcess();
+  });
+});
+
+describe('database access hardening', () => {
+  test('every table in schema knock has row level security', async () => {
+    const rows = await db.query<any>(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'knock' and c.relkind = 'r' and not c.relrowsecurity`);
+    assert.deepEqual(rows.map((r) => r.relname), []);
+  });
+  test('views run with the caller\'s rights and functions are not executable by PUBLIC', async () => {
+    const views = await db.query<any>(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'knock' and c.relkind = 'v' and not coalesce('security_invoker=true' = any(c.reloptions), false)`);
+    assert.deepEqual(views.map((r) => r.relname), []);
+    const fns = await db.query<any>(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'knock' and has_function_privilege('public', p.oid, 'execute')`);
+    assert.deepEqual(fns.map((r) => r.proname), []);
   });
 });
 

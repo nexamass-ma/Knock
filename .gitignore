@@ -46,3 +46,15 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Secrets: never commit environment files, keystores (other than the
+# prototype key) or service credentials.
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+key.properties
+android/app/upload-keystore.jks
+google-services.json
+GoogleService-Info.plist
