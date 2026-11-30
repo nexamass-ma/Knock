@@ -37,15 +37,6 @@ jobs:
       - name: Fetch licensed support photo (Unsplash licence, credited in-app)
         run: curl -fsSL "https://images.unsplash.com/photo-1603714228681-b399854b8f80?ixlib=rb-4.1.0&q=85&fm=jpg&crop=entropy&cs=srgb&w=1200" -o assets/support/support_agent.jpg || true
 
-      - name: Fetch licensed intro photos (Unsplash licence, credited in-app)
-        run: |
-          set -e
-          fetch() { curl -fsSL --retry 4 --retry-delay 3 "https://images.unsplash.com/$2?ixlib=rb-4.1.0&q=78&fm=jpg&crop=entropy&cs=srgb&w=1080" -o "assets/onboarding/$1.jpg"; }
-          fetch intro_1 photo-1688386007312-94920c722ef5
-          fetch intro_2 photo-1784413164937-d08880082caa
-          fetch intro_3 photo-1768244016470-271b210a8407
-          ls -la assets/onboarding
-
       - name: Analyze
         run: flutter analyze --no-fatal-infos
 

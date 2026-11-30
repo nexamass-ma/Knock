@@ -3,6 +3,7 @@ import 'package:knock/api/api.dart';
 import 'package:knock/app/app_controller.dart';
 import 'package:knock/app/knock_app.dart';
 import 'package:knock/design/theme.dart';
+import 'package:knock/features/auth/welcome_screen.dart';
 import 'package:knock/features/onboarding/guide.dart';
 import 'package:knock/features/settings/delete_account_screen.dart';
 import 'package:knock/features/settings/settings_screen.dart';
@@ -59,7 +60,7 @@ void phone(WidgetTester t) {
 }
 
 void main() {
-  testWidgets('first launch: intro slides, then Welcome', (t) async {
+  testWidgets('landing: animated scenes play on their own above the buttons', (t) async {
     phone(t);
     final api = KnockApi.memory(introSeen: false);
     final c = AppController(api);
@@ -67,39 +68,24 @@ void main() {
     await t.pump();
     await t.pump(const Duration(seconds: 1));
     expect(find.text('Your money.\nOne conversation.'), findsOneWidget);
-    expect(find.text('Continue'), findsOneWidget);
+    expect(find.byKey(const ValueKey('welcome-create')), findsOneWidget);
+    expect(find.byKey(const ValueKey('welcome-login')), findsOneWidget);
 
-    await t.tap(find.byKey(const ValueKey('intro-next')));
+    // The next scene plays without a tap.
+    await t.pump(sceneLength);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Sell crypto & gift cards\nfor Naira, fast.'), findsOneWidget);
+
+    // Swiping moves on too.
+    await t.fling(find.text('Sell crypto & gift cards\nfor Naira, fast.'), const Offset(-300, 0), 1000);
     await t.pump();
     await t.pump(const Duration(seconds: 1));
-    expect(find.text('Gifts that feel\npersonal.'), findsOneWidget);
+    expect(find.text('Airtime, data, bills.\nSorted.'), findsOneWidget);
 
-    await t.tap(find.byKey(const ValueKey('intro-next')));
-    await t.pump();
-    await t.pump(const Duration(seconds: 1));
-    expect(find.text('Get Started'), findsOneWidget);
-
-    await t.tap(find.byKey(const ValueKey('intro-next')));
+    await t.tap(find.byKey(const ValueKey('welcome-login')));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
     expect(api.introSeen, isTrue);
-    expect(find.text('Money moves.\nMake yours count.'), findsOneWidget);
-    await t.pumpWidget(const SizedBox());
-    c.dispose();
-    api.dispose();
-  });
-
-  testWidgets('intro Skip goes straight to Welcome', (t) async {
-    phone(t);
-    final api = KnockApi.memory(introSeen: false);
-    final c = AppController(api);
-    await t.pumpWidget(KnockApp(controller: c));
-    await t.pump();
-    await t.pump(const Duration(seconds: 1));
-    await t.tap(find.byKey(const ValueKey('intro-skip')));
-    await t.pump();
-    await t.pump(const Duration(seconds: 1));
-    expect(find.text('Money moves.\nMake yours count.'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     c.dispose();
     api.dispose();
@@ -110,8 +96,9 @@ void main() {
     final api = KnockApi.memory();
     final c = AppController(api);
     await t.pumpWidget(KnockApp(controller: c));
-    await t.pumpAndSettle();
-    expect(find.text('Money moves.\nMake yours count.'), findsOneWidget);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Your money.\nOne conversation.'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('welcome-create')));
     await t.pumpAndSettle();
