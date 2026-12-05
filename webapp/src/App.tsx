@@ -7,7 +7,7 @@ import { CreatePin, LogIn, SignUp, Welcome } from './screens/Auth';
 import { Deposit, Done, Notifications, Profile, Support, TxDetail, Verify, Withdraw } from './screens/Money';
 import { History, Home, Me, Trade } from './screens/Tabs';
 import { BuyByTransfer, BuyDollars, DollarsTab, Foreign, Receive, SellDollars } from './screens/Dollars';
-import { Bill, BillsHub, Rates, SellGift, SendGift } from './screens/TradeFlows';
+import { Bill, BillsHub, Rates } from './screens/TradeFlows';
 import { Mark, toast, ToastHost } from './ui/kit';
 import { Icon } from './ui/Icon';
 
@@ -207,10 +207,6 @@ function StackScreen({ route, me }: { route: Route; me: User }) {
       return <Profile me={me} />;
     case 'support':
       return <Support />;
-    case 'sellGift':
-      return <SellGift initialBrand={p.brand} initialCurrency={p.currency} initialFace={p.face} />;
-    case 'sendGift':
-      return <SendGift me={me} initialBrand={p.brand} />;
     case 'rates':
       return <Rates />;
     case 'buyDollars':

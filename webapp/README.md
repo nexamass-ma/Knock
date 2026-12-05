@@ -10,7 +10,7 @@ localStorage (`src/lib/store.ts`). No real money moves and nothing reaches
 
 ## Routes
 
-- `/` public website (hero, how it works, features, security, Knock Business, FAQ, footer). Sign up / Log in go to the app.
+- `/` public website (hero, how it works, features, security, FAQ, footer). Sign up / Log in go to the app.
 - `/app` the app (`/app?start=signup` or `?start=login` opens that form). The installed PWA starts here.
 
 ## Flows
@@ -34,10 +34,8 @@ localStorage (`src/lib/store.ts`). No real money moves and nothing reaches
   - Open decisions: how sell proceeds reach Naira (`SELL_PAYOUT` in store.ts) and
     Knock's fee source (quote `fee`, currently 0)
 - Deposit (9PSB account, sandbox transfer), Withdraw (Tier 2 only)
-- Sell gift card (photo or e-code, reviewed then paid), send a gift card, rates
 - Airtime, data, electricity, cable TV, betting
 - History with filters, receipts, notifications, KYC (BVN + NIN to Tier 2), profile
-- Me links to Knock Business (stablecoin collection with Naira payouts)
 
 No admin or staff screens live here (admin is the separate Knock Admin app).
 

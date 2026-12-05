@@ -9,7 +9,7 @@ import { Icon } from '../ui/Icon';
 const go = (start?: 'signup' | 'login') => window.location.assign(start ? `/app?start=${start}` : '/app');
 
 const faqs: [string, string][] = [
-  ['What is Knock?', 'Knock is a Naira and dollar account in your browser. Hold dollars, buy and sell them at a locked rate, receive USDT and USDC, get paid in USD or EUR, sell gift cards and pay bills.'],
+  ['What is Knock?', 'Knock is a Naira and dollar account in your browser. Hold dollars, buy and sell them at a locked rate, receive USDT and USDC, get paid in USD or EUR, and pay bills.'],
   ['How does the dollar balance work?', 'Your dollars are held as USDT or USDC, digital dollars that keep their value against the US dollar. Buy them with Naira at a locked rate, receive them from any wallet, and sell back to Naira when you need to.'],
   ['What is a locked rate?', 'Before you buy or sell, you see the exact rate and amount, and that rate is held for 30 seconds. If it runs out, you get a fresh rate before anything moves.'],
   ['Do I get my own account number?', 'Yes. Every customer gets a permanent Naira account number. Transfer to it from any Nigerian bank and the money lands in your balance.'],
@@ -34,7 +34,7 @@ const features: [string, string, string][] = [
   ['Your own account number', 'A permanent Naira account number. Fund it from any bank.', 'bank'],
   ['USD and EUR accounts', 'Get paid from abroad, straight into your dollar balance.', 'globe'],
   ['Receive crypto, get Naira', 'Receive USDT or USDC, keep it in dollars or turn it into Naira.', 'download'],
-  ['Gift cards and bills', 'Sell gift cards, buy airtime and data, pay power, TV and betting.', 'tag'],
+  ['Airtime, data and bills', 'Top up any network, pay for power, TV and betting in seconds.', 'receipt'],
 ];
 
 export function Landing() {
@@ -89,7 +89,6 @@ export function Landing() {
           <a onClick={() => jump('features')}>Features</a>
           <a onClick={() => jump('how')}>How it works</a>
           <a onClick={() => jump('security')}>Security</a>
-          <a href="https://knock-business.vercel.app">Business</a>
           {!me && <a onClick={() => go('login')}>Log in</a>}
         </nav>
         <button className="pill-cta" onClick={start}>
@@ -106,7 +105,6 @@ export function Landing() {
               {label}
             </a>
           ))}
-          <a href="https://knock-business.vercel.app">Knock Business</a>
           {!me && <a onClick={() => go('login')}>Log in</a>}
         </nav>
       )}
@@ -120,7 +118,7 @@ export function Landing() {
             <br />
             Make yours count.
           </h1>
-          <p>Save in dollars, buy and sell at a locked rate, get paid from abroad, sell gift cards and pay bills. With a Naira account number that is yours for good.</p>
+          <p>Save in dollars, buy and sell at a locked rate, get paid from abroad and pay bills. With a Naira account number that is yours for good.</p>
           <div className="hero-cta">
             <button className="btn-white" onClick={start}>
               {me ? 'Open the app' : 'Create free account'}
@@ -135,8 +133,8 @@ export function Landing() {
         <FrameFoot active={active} jump={jump} />
       </section>
 
-      <section className="frame field" id="features" style={bg(photos.field.id)}>
-        <div className="field-copy">
+      <section className="frame feat-frame" id="features" style={bg(photos.field.id)}>
+        <div className="feat-copy">
           <span className="eyebrow">What you can do</span>
           <h2>
             Your money,
@@ -187,7 +185,7 @@ export function Landing() {
             [
               ['Open your account', 'Sign up with your name, email and phone. Your permanent Naira account number is ready at once.'],
               ['Add money', 'Transfer from any Nigerian bank, receive USDT or USDC, or get paid in USD and EUR.'],
-              ['Move it your way', 'Buy dollars, sell gift cards, pay bills. See the rate first, then confirm with your PIN.'],
+              ['Move it your way', 'Buy dollars, cash out to your bank, pay bills. See the rate first, then confirm with your PIN.'],
             ] as const
           ).map(([t, b], k) => (
             <div key={t}>
@@ -237,17 +235,6 @@ export function Landing() {
         <small className="tiny">Rewards are added to your bonus balance. Terms apply.</small>
       </section>
 
-      <section className="biz-band">
-        <div>
-          <span className="eyebrow">Knock Business</span>
-          <h2>Collect in stablecoins. Settle in Naira.</h2>
-          <p>Accept USDT and USDC from customers anywhere, get paid out in Naira, and run it all from one team dashboard with payment links.</p>
-        </div>
-        <a className="btn-white" href="https://knock-business.vercel.app">
-          Visit Knock Business <Icon name="arrowUpRight" size={16} />
-        </a>
-      </section>
-
       <section className="plain split" id="faq">
         <div>
           <span className="eyebrow dark">FAQ</span>
@@ -294,7 +281,6 @@ export function Landing() {
                 {label}
               </a>
             ))}
-            <a href="https://knock-business.vercel.app">Knock Business</a>
           </div>
         </div>
         <p>Support: +44 7575 895007 (phone and WhatsApp)</p>

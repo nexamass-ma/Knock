@@ -1,7 +1,7 @@
 {
   "name": "Knock",
   "short_name": "Knock",
-  "description": "Your money. One conversation.",
+  "description": "Naira and dollars in one place. Your money moves when you do.",
   "id": "/",
   "start_url": "/app",
   "scope": "/",

@@ -1,7 +1,8 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
+import { canPrompt, markOffered, platform, promptInstall, shouldOfferInstall } from '../lib/install';
 import { bg, photos } from '../lib/photos';
 import { logIn, mode, setPin, signUp } from '../lib/store';
-import { Button, Field, Keypad, Mark, PinDots } from '../ui/kit';
+import { Button, Field, Keypad, Mark, PinDots, Sheet, toast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
 export function Welcome({ go }: { go: (s: 'signup' | 'login') => void }) {
@@ -18,7 +19,7 @@ export function Welcome({ go }: { go: (s: 'signup' | 'login') => void }) {
             <br />
             Make yours count.
           </h1>
-          <p>Save in dollars, buy and sell at a locked rate, get paid from abroad, sell gift cards and pay bills. Your PIN approves every move.</p>
+          <p>Save in dollars, buy and sell at a locked rate, get paid from abroad and pay bills. Your PIN approves every move.</p>
         </div>
         <div className="welcome-actions">
           <button className="btn-white" onClick={() => go('signup')}>
@@ -51,8 +52,16 @@ export function SignUp({ back, toLogin }: { back: () => void; toLogin: () => voi
     }
   };
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const [offer, setOffer] = useState(false);
+  useEffect(() => {
+    if (!shouldOfferInstall()) return;
+    markOffered();
+    const t = setTimeout(() => setOffer(true), 350);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <form className="auth" onSubmit={submit}>
+      <InstallSheet open={offer} onClose={() => setOffer(false)} />
       <button type="button" className="iconbtn" onClick={back} aria-label="Back">
         <Icon name="back" />
       </button>
@@ -74,7 +83,6 @@ export function SignUp({ back, toLogin }: { back: () => void; toLogin: () => voi
         <input value={f.password} onChange={set('password')} type="password" autoComplete="new-password" />
       </Field>
       {err && <p className="form-err">{err}</p>}
-      <div className="grow" />
       <Button type="submit" disabled={busy}>
         {busy ? 'Creating…' : 'Continue'}
       </Button>
@@ -85,6 +93,59 @@ export function SignUp({ back, toLogin }: { back: () => void; toLogin: () => voi
         </a>
       </p>
     </form>
+  );
+}
+
+/** Pop-up shown when someone taps Create account: put Knock on the home screen like an app. */
+export function InstallSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const os = platform();
+  const [native, setNative] = useState(canPrompt());
+  useEffect(() => {
+    if (!open) return;
+    setNative(canPrompt());
+    const t = setInterval(() => setNative(canPrompt()), 500);
+    return () => clearInterval(t);
+  }, [open]);
+  const install = async () => {
+    const ok = await promptInstall();
+    onClose();
+    if (ok) toast('Knock is on your home screen');
+  };
+  return (
+    <Sheet open={open} onClose={onClose}>
+      <div className="install">
+        <img src="/icons/Icon-192.png" width={64} height={64} alt="" />
+        <h2>Install Knock on your phone</h2>
+        <p>Open Knock from your home screen like any app. It loads faster, opens full screen and keeps you signed in.</p>
+        {native ? (
+          <Button onClick={install}>Install Knock</Button>
+        ) : os === 'ios' ? (
+          <ol className="install-steps">
+            <li>
+              Tap <b>Share</b> <Icon name="share" size={16} /> in Safari's toolbar
+            </li>
+            <li>
+              Choose <b>Add to Home Screen</b>
+            </li>
+            <li>
+              Tap <b>Add</b>
+            </li>
+          </ol>
+        ) : (
+          <ol className="install-steps">
+            <li>
+              Open your browser menu <b>⋮</b>
+            </li>
+            <li>
+              Tap <b>Install app</b> or <b>Add to Home screen</b>
+            </li>
+          </ol>
+        )}
+        <Button kind="ghost" onClick={onClose}>
+          {native ? 'Not now' : 'Continue in browser'}
+        </Button>
+      </div>
+    </Sheet>
   );
 }
 
@@ -120,7 +181,6 @@ export function LogIn({ back, toSignup }: { back: () => void; toSignup: () => vo
         <input value={pw} onChange={(e) => setPw(e.target.value)} type="password" autoComplete="current-password" />
       </Field>
       {err && <p className="form-err">{err}</p>}
-      <div className="grow" />
       <Button type="submit" disabled={busy}>
         {busy ? 'Logging in…' : 'Log In'}
       </Button>

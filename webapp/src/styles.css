@@ -169,7 +169,7 @@ a {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 .field-label {
   font-size: 13.5px;
@@ -485,7 +485,50 @@ a {
 }
 .auth {
   overflow-y: auto;
-  gap: 16px;
+  gap: 14px;
+  padding-top: 12px;
+}
+.auth > .btn {
+  margin-top: 6px;
+}
+.auth h1 + .muted {
+  margin: -6px 0 4px;
+}
+.install {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 4px 0 2px;
+}
+.install img {
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgba(17, 24, 20, 0.12);
+}
+.install h2 {
+  font-size: 19px;
+  letter-spacing: -0.01em;
+}
+.install p {
+  color: var(--ink-2);
+  font-size: 14.5px;
+  max-width: 320px;
+}
+.install-steps {
+  width: 100%;
+  margin: 4px 0;
+  padding: 12px 14px 12px 34px;
+  background: var(--surface);
+  border-radius: 12px;
+  text-align: left;
+  font-size: 14.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.install-steps svg {
+  vertical-align: -3px;
 }
 .auth > .iconbtn {
   margin-left: -8px;
@@ -1749,7 +1792,7 @@ section + .frame {
 }
 
 /* features over the field photo */
-.field {
+.feat-frame {
   padding: 96px 20px 20px;
   display: flex;
   flex-direction: column;
@@ -1757,7 +1800,7 @@ section + .frame {
   min-height: 640px;
   background-position: center 70%;
 }
-.field-copy {
+.feat-copy {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1766,7 +1809,7 @@ section + .frame {
   border-top: 1px solid rgba(255, 255, 255, 0.5);
   text-shadow: 0 1px 24px rgba(10, 30, 50, 0.3);
 }
-.field-copy h2,
+.feat-copy h2,
 .plain h2,
 .biz-band h2,
 .final-card h2 {
@@ -1776,7 +1819,7 @@ section + .frame {
   letter-spacing: -0.03em;
   margin: 0;
 }
-.field-copy p {
+.feat-copy p {
   margin: 0;
   opacity: 0.95;
 }
@@ -2023,7 +2066,7 @@ section + .frame {
     padding: 14px;
   }
   .hero,
-  .field {
+  .feat-frame {
     padding: 110px 48px 32px;
   }
   .plain {
@@ -2062,17 +2105,17 @@ section + .frame {
   .pill-menu {
     display: none !important;
   }
-  .field {
+  .feat-frame {
     display: grid;
     grid-template-columns: 340px 1fr;
     grid-template-rows: 1fr auto;
     column-gap: 40px;
   }
-  .field-copy {
+  .feat-copy {
     align-self: start;
     margin-top: 40px;
   }
-  .field .frame-foot {
+  .feat-frame .frame-foot {
     grid-column: 1 / -1;
   }
 }

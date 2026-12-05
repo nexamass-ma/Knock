@@ -3,7 +3,7 @@
 // still sandbox: no bank or Daya call happens here. The function names mirror the
 // operations the server will expose once 9PSB and Daya are connected.
 import { useSyncExternalStore } from 'react';
-import { bankName, brandById, cardTypeFactor, currencySymbols, eurUsd, tierRules } from './catalog';
+import { bankName, currencySymbols, eurUsd, tierRules } from './catalog';
 import { buyRate, sellRate } from './rates';
 import { sb } from './cloud';
 
@@ -509,64 +509,6 @@ export function withdraw(bank: string, account: string, amount: number) {
     });
   });
 }
-
-// ---------------------------------------------------------------------------
-// Gift cards
-
-export function giftQuote(brandId: string, currency: string, cardType: string, face: number) {
-  const b = brandById(brandId);
-  const rate = Math.round((b.rates[currency] ?? 0) * (cardTypeFactor[cardType] ?? 1));
-  return { rate, payout: round2(rate * face) };
-}
-
-export function sellGiftCard(p: { brandId: string; currency: string; cardType: string; face: number; code: string }) {
-  if (!(p.face > 0)) throw new Error('Enter the card value.');
-  if (p.cardType === 'ecode' && p.code.trim().length < 6) throw new Error('Enter the card code.');
-  const b = brandById(p.brandId);
-  const q = giftQuote(p.brandId, p.currency, p.cardType, p.face);
-  let tx!: Tx;
-  mutate((u) => {
-    tx = addTx(u, {
-      kind: 'giftcard_sell',
-      title: `${b.name} gift card`,
-      amount: q.payout,
-      status: 'pending',
-      completeAt: Date.now() + 12_000,
-      details: [
-        ['Card', `${b.name} ${p.currency} · ${p.cardType === 'ecode' ? 'E-code' : 'Physical'}`],
-        ['Value', `${p.currency} ${p.face}`],
-        ['Rate', `${naira(q.rate, 0)} per ${p.currency}`],
-        ['Review', 'Sandbox auto-approves in about 12 seconds'],
-      ],
-    });
-  });
-  return tx;
-}
-
-export function sendGiftCard(p: { brandId: string; currency: string; value: number; to: string; note: string }) {
-  const b = brandById(p.brandId);
-  if (!/^\S+@\S+\.\S+$/.test(p.to.trim())) throw new Error("Enter the recipient's email.");
-  const cost = round2((b.rates[p.currency] ?? 0) * 1.06 * p.value);
-  let tx!: Tx;
-  mutate((u) => {
-    debit(u, cost);
-    tx = addTx(u, {
-      kind: 'gift_send',
-      title: `${b.name} gift to ${p.to.trim()}`,
-      amount: -cost,
-      status: 'completed',
-      details: [
-        ['Card', `${b.name} ${p.currency} ${p.value}`],
-        ['Recipient', p.to.trim()],
-        ...(p.note.trim() ? ([['Message', p.note.trim()]] as [string, string][]) : []),
-      ],
-    });
-  });
-  return tx;
-}
-
-export const giftSendCost = (brandId: string, currency: string, value: number) =>
-  round2((brandById(brandId).rates[currency] ?? 0) * 1.06 * value);
 
 // ---------------------------------------------------------------------------
 // Dollars (Daya in production: USDT/USDC held for the customer, NGN in and out)

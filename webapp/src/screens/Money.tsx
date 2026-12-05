@@ -355,7 +355,6 @@ export function Support() {
         {(
           [
             ['phone', 'WhatsApp or call us', '+44 7575 895007', () => window.open('https://wa.me/447575895007', '_blank', 'noopener')],
-            ['help', 'How long do gift card trades take?', 'Most cards are reviewed in 5 to 15 minutes.', null],
             ['help', 'Why can’t I withdraw?', 'Withdrawals open at Tier 2 after BVN and NIN checks.', () => push('verify')],
             ['help', 'Is my money safe?', 'Naira is held with our banking partner, 9PSB. Dollars are held as USDT and USDC with our stablecoin partner.', null],
             ['help', 'Why is my deposit on review?', 'Some deposits need a quick check before we credit them. We notify you when it clears.', null],

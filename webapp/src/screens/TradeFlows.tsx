@@ -1,28 +1,20 @@
 import { useState } from 'react';
 import {
   bettingProviders,
-  brandById,
   cableProviders,
-  currencySymbols,
   dataPlans,
   discos,
-  giftBrands,
   networks,
-  sendDenominations,
 } from '../lib/catalog';
 import { buyRate, sellRate, useRates } from '../lib/rates';
 import { RateSource } from './Dollars';
 import { push } from '../lib/nav';
 import {
-  giftQuote,
-  giftSendCost,
   naira,
   payBill,
-  sellGiftCard,
-  sendGiftCard,
   User,
 } from '../lib/store';
-import { Button, Chips, Field, fmtInput, parseAmount, PinSheet, Rows, Screen } from '../ui/kit';
+import { Button, Chips, Field, fmtInput, parseAmount, PinSheet, Screen } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { done } from './Money';
 
@@ -44,232 +36,37 @@ function usePinAction() {
 
 // ---------------------------------------------------------------------------
 
-export function SellGift({ initialBrand, initialCurrency, initialFace }: { initialBrand?: string; initialCurrency?: string; initialFace?: string }) {
-  const [brandId, setBrand] = useState(initialBrand ?? '');
-  const [currency, setCurrency] = useState(initialCurrency ?? 'USD');
-  const [cardType, setType] = useState<'physical' | 'ecode'>('physical');
-  const [face, setFace] = useState(initialFace ?? '');
-  const [code, setCode] = useState('');
-  const [photo, setPhoto] = useState<string>('');
-  const p = usePinAction();
-
-  if (!brandId)
-    return (
-      <Screen title="Sell gift card">
-        <p className="muted">Which card are you selling?</p>
-        <div className="brand-grid">
-          {giftBrands.map((b) => (
-            <button key={b.id} className="brand" onClick={() => setBrand(b.id)}>
-              <span className="brand-logo" style={{ background: b.color }}>
-                {b.glyph || b.name[0]}
-              </span>
-              <span>{b.name}</span>
-            </button>
-          ))}
-        </div>
-      </Screen>
-    );
-
-  const b = brandById(brandId);
-  const currencies = Object.keys(b.rates);
-  const cur = currencies.includes(currency) ? currency : currencies[0];
-  const value = parseAmount(face);
-  const q = giftQuote(brandId, cur, cardType, value);
-  const next = () => {
-    p.setErr('');
-    if (!(value > 0)) return p.setErr('Enter the card value.');
-    if (cardType === 'physical' && !photo) return p.setErr('Add a clear photo of the card.');
-    if (cardType === 'ecode' && code.trim().length < 6) return p.setErr('Enter the card code.');
-    p.setOpen(true);
-  };
-  return (
-    <Screen title={`Sell ${b.name}`} onBack={initialBrand ? undefined : () => setBrand('')} footer={<Button onClick={next}>Sell for {naira(q.payout, 0)}</Button>}>
-      <Field label="Card currency">
-        <Chips options={currencies} value={cur} onChange={setCurrency} />
-      </Field>
-      <Field label="Card type">
-        <Chips options={['physical', 'ecode'] as const as unknown as ('physical' | 'ecode')[]} value={cardType} onChange={setType} render={(v) => (v === 'physical' ? 'Physical card' : 'E-code')} />
-      </Field>
-      <Field label={`Card value (${currencySymbols[cur] ?? cur})`}>
-        <input inputMode="decimal" value={face} onChange={(e) => setFace(fmtInput(e.target.value))} placeholder="100" />
-      </Field>
-      {cardType === 'ecode' ? (
-        <Field label="Card code">
-          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX" autoCapitalize="characters" />
-        </Field>
-      ) : (
-        <Field label="Card photo">
-          <div className="upload">
-            {photo ? <img src={photo} alt="Card" /> : <Icon name="upload" size={26} />}
-            <span>{photo ? 'Tap to change photo' : 'Upload a clear photo of the card and receipt'}</span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) setPhoto(URL.createObjectURL(f));
-              }}
-            />
-          </div>
-        </Field>
-      )}
-      <div className="quote">
-        <Rows
-          rows={[
-            ['Rate', `${naira(q.rate, 0)} / ${currencySymbols[cur] ?? cur}1`],
-            ['You get', <span className="green">{naira(q.payout)}</span>],
-            ['Paid to', 'Your Knock balance'],
-          ]}
-        />
-      </div>
-      {p.err && <p className="form-err">{p.err}</p>}
-      <PinSheet
-        open={p.open}
-        onClose={() => p.setOpen(false)}
-        summary={
-          <>
-            Sell {b.name} {cur} {value} for <b>{naira(q.payout)}</b>
-          </>
-        }
-        onOk={() =>
-          p.run(() => {
-            const tx = sellGiftCard({ brandId, currency: cur, cardType, face: value, code });
-            done('Card submitted', `We're checking your ${b.name} card. ${naira(q.payout)} lands in your balance once it's approved.`, tx.id);
-          })
-        }
-      />
-    </Screen>
-  );
-}
-
-// ---------------------------------------------------------------------------
-
 export function Rates() {
-  const [tab, setTab] = useState<'Gift cards' | 'Dollars'>('Dollars');
   useRates();
   return (
     <Screen title="Current rates">
-      <Chips options={['Dollars', 'Gift cards'] as ('Gift cards' | 'Dollars')[]} value={tab} onChange={setTab} />
-      {tab === 'Gift cards' ? (
-        <div className="list-card">
-          {giftBrands.map((b) => (
-            <button key={b.id} className="list-item" onClick={() => push('sellGift', { brand: b.id })}>
-              <span className="brand-logo sm" style={{ background: b.color }}>
-                {b.glyph || b.name[0]}
-              </span>
-              <span className="li-main">
-                <b>{b.name}</b>
-                <small>
-                  {Object.entries(b.rates)
-                    .map(([c, r]) => `${c} ${naira(r, 0)}`)
-                    .join(' · ')}
-                </small>
-              </span>
-              <Icon name="chevron" size={18} />
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="list-card">
-          {(
-            [
-              ['USDT', 'Tether (USDT)'],
-              ['USDC', 'USD Coin (USDC)'],
-            ] as const
-          ).map(([k, n]) => (
-            <button key={k} className="list-item" onClick={() => push('buyDollars')}>
-              <span className="li-ic">
-                <Icon name="dollar" size={20} />
-              </span>
-              <span className="li-main">
-                <b>{n}</b>
-                <small>
-                  You buy at {naira(buyRate())} · You sell at {naira(sellRate())} per $1
-                </small>
-              </span>
-              <Icon name="chevron" size={18} />
-            </button>
-          ))}
-        </div>
-      )}
-      {tab === 'Dollars' ? <RateSource /> : <p className="tiny center">Sandbox gift card rates. Live rates come from the pricing engine.</p>}
-    </Screen>
-  );
-}
-
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-
-export function SendGift({ me, initialBrand }: { me: User; initialBrand?: string }) {
-  const sendable = giftBrands.filter((b) => b.sendable);
-  const [brandId, setBrand] = useState(initialBrand ?? sendable[0].id);
-  const b = brandById(brandId);
-  const currencies = Object.keys(b.rates);
-  const [currency, setCurrency] = useState('USD');
-  const cur = currencies.includes(currency) ? currency : currencies[0];
-  const [value, setValue] = useState(25);
-  const [to, setTo] = useState('');
-  const [note, setNote] = useState('');
-  const p = usePinAction();
-  const cost = giftSendCost(brandId, cur, value);
-  const next = () => {
-    p.setErr('');
-    if (!/^\S+@\S+\.\S+$/.test(to.trim())) return p.setErr("Enter the recipient's email.");
-    if (cost > me.balance) return p.setErr(`Not enough balance. You have ${naira(me.balance)}.`);
-    p.setOpen(true);
-  };
-  return (
-    <Screen title="Send a gift card" footer={<Button onClick={next}>Pay {naira(cost, 0)}</Button>}>
-      <Field label="Card">
-        <select value={brandId} onChange={(e) => setBrand(e.target.value)}>
-          {sendable.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Currency">
-        <Chips options={currencies} value={cur} onChange={setCurrency} />
-      </Field>
-      <Field label="Value">
-        <Chips options={sendDenominations.map(String)} value={String(value)} onChange={(v) => setValue(Number(v))} render={(v) => `${currencySymbols[cur] ?? ''}${v}`} />
-      </Field>
-      <Field label="Recipient email">
-        <input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="friend@example.com" />
-      </Field>
-      <Field label="Message (optional)">
-        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="Happy birthday!" />
-      </Field>
-      <div className="quote">
-        <Rows
-          rows={[
-            ['Card', `${b.name} ${currencySymbols[cur] ?? cur}${value}`],
-            ['You pay', naira(cost)],
-          ]}
-        />
+      <div className="list-card">
+        {(
+          [
+            ['USDT', 'Tether (USDT)'],
+            ['USDC', 'USD Coin (USDC)'],
+          ] as const
+        ).map(([k, n]) => (
+          <button key={k} className="list-item" onClick={() => push('buyDollars')}>
+            <span className="li-ic">
+              <Icon name="dollar" size={20} />
+            </span>
+            <span className="li-main">
+              <b>{n}</b>
+              <small>
+                You buy at {naira(buyRate(k))} · You sell at {naira(sellRate(k))} per $1
+              </small>
+            </span>
+            <Icon name="chevron" size={18} />
+          </button>
+        ))}
       </div>
-      {p.err && <p className="form-err">{p.err}</p>}
-      <PinSheet
-        open={p.open}
-        onClose={() => p.setOpen(false)}
-        summary={
-          <>
-            Send {b.name} {currencySymbols[cur]}
-            {value} to {to} for <b>{naira(cost)}</b>
-          </>
-        }
-        onOk={() =>
-          p.run(() => {
-            const tx = sendGiftCard({ brandId, currency: cur, value, to, note });
-            done('Gift sent', `${to} will get the ${b.name} card by email.`, tx.id);
-          })
-        }
-      />
+      <RateSource />
     </Screen>
   );
 }
+
+// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 

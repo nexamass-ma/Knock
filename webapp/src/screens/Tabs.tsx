@@ -17,11 +17,11 @@ const actions: [string, string, string, Record<string, string>?][] = [
   ['dollar', 'Buy dollars', 'buyDollars'],
   ['download', 'Receive USDT', 'receive'],
   ['globe', 'USD account', 'foreign'],
-  ['tag', 'Sell gift card', 'sellGift'],
+  ['arrowUpRight', 'Cash out', 'cashout'],
   ['phone', 'Airtime', 'bill', { kind: 'airtime' }],
   ['wifi', 'Data', 'bill', { kind: 'data' }],
+  ['bolt', 'Electricity', 'bill', { kind: 'electricity' }],
   ['receipt', 'Pay bills', 'billsHub'],
-  ['gift', 'Send a gift', 'sendGift'],
 ];
 
 export function Home({ me }: { me: User }) {
@@ -114,7 +114,7 @@ export function Home({ me }: { me: User }) {
           {me.txs.length > 0 && <a onClick={() => push('historyAll')}>See all</a>}
         </div>
         {me.txs.length === 0 ? (
-          <Empty icon="history" title="Nothing here yet" body="Add money or sell a gift card, and your activity shows up here." />
+          <Empty icon="history" title="Nothing here yet" body="Add money or buy dollars, and your activity shows up here." />
         ) : (
           <TxList txs={me.txs.slice(0, 5)} hide={me.hideBalance} />
         )}
@@ -185,10 +185,8 @@ export function Trade() {
     ['dollar', 'Buy dollars', 'Instant, at a locked rate', 'buyDollars'],
     ['arrowUpRight', 'Sell dollars', 'Back to your Naira balance', 'sellDollars'],
     ['download', 'Receive USDT or USDC', 'Keep it in dollars or get Naira', 'receive'],
-    ['tag', 'Sell gift card', 'Apple, Amazon, Steam and more', 'sellGift'],
-    ['gift', 'Send gift card', 'Pay in Naira, they get it by email', 'sendGift'],
     ['receipt', 'Pay bills', 'Airtime, data, electricity, TV, betting', 'billsHub'],
-    ['trend', 'Current rates', 'Dollar and gift card rates today', 'rates'],
+    ['trend', 'Current rates', 'Live dollar rates today', 'rates'],
   ];
   return (
     <div className="tab">
@@ -275,19 +273,8 @@ export function Me({ me, onLogout }: { me: User; onLogout: () => void }) {
       </div>
       <h2 className="sec">More</h2>
       <div className="list-card">
-        <a className="list-item" href="https://knock-business.vercel.app" target="_blank" rel="noopener noreferrer">
-          <span className="li-ic">
-            <Icon name="bag" size={20} />
-          </span>
-          <span className="li-main">
-            <b>Knock Business</b>
-            <small>Collect USDT and USDC, get paid out in Naira</small>
-          </span>
-          <Icon name="arrowUpRight" size={18} />
-        </a>
         {(
           [
-            ['gift', 'Send a gift card', 'sendGift'],
             ['trend', 'Current rates', 'rates'],
             ['help', 'Help & support', 'support'],
           ] as const

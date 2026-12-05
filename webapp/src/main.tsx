@@ -1,6 +1,7 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+import './lib/install';
 
 // The website and the app load separately, so visitors to the website don't download the app.
 const isApp = window.location.pathname.startsWith('/app');
