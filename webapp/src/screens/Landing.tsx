@@ -29,9 +29,16 @@ export function Landing() {
     <div className="site">
       <header className="site-head">
         <a className="site-logo" href="/">
-          <Mark size={30} />
-          <b>KNOCK</b>
+          <Mark size={28} />
+          <b>Knock</b>
         </a>
+        <nav className="site-links">
+          <a onClick={() => jump('how')}>How it works</a>
+          <a onClick={() => jump('features')}>Features</a>
+          <a onClick={() => jump('security')}>Security</a>
+          <a onClick={() => jump('faq')}>FAQ</a>
+          <a href="https://knock-business.vercel.app">Business</a>
+        </nav>
         {me ? (
           <button className="site-login" onClick={() => go()}>
             Open app
@@ -41,7 +48,7 @@ export function Landing() {
             Log in
           </button>
         )}
-        <button className="iconbtn" onClick={() => setMenu(!menu)} aria-label="Menu">
+        <button className="iconbtn site-burger" onClick={() => setMenu(!menu)} aria-label="Menu" aria-expanded={menu}>
           <Icon name={menu ? 'close' : 'menu'} />
         </button>
       </header>
@@ -60,6 +67,7 @@ export function Landing() {
       )}
 
       <section className="site-hero">
+        <div className="hero-text">
         <span className="badge">
           <i /> Built in Nigeria, for Nigeria
         </span>
@@ -78,6 +86,7 @@ export function Landing() {
           )}
         </div>
         <small className="hero-note">No download needed. Works in your phone browser.</small>
+        </div>
         <PhoneChat />
       </section>
 
@@ -154,10 +163,6 @@ export function Landing() {
 
       <section className="site-sec alt" id="referral">
         <span className="kicker">Referral</span>
-        <div className="ref-art">
-          <span className="ref-coin">₦</span>
-          <Icon name="gift" size={34} className="orange" />
-        </div>
         <h2 className="center">Refer friends and earn ₦5,000</h2>
         <p className="lead center">
           Invite a friend to Knock. When their completed trades pass $500, you get ₦5,000. New here? You also get a ₦100 bonus after your first completed trade.
@@ -203,8 +208,8 @@ export function Landing() {
       </section>
 
       <section className="site-final">
-        <Mark size={52} white />
         <h2>Your money. One conversation.</h2>
+        <p>Open your account in a minute. No download, no paperwork to start.</p>
         <button className="btn biz-btn" onClick={() => go(me ? undefined : 'signup')}>
           {me ? 'Open the app' : 'Create free account'}
         </button>
@@ -247,8 +252,8 @@ function PhoneChat() {
           <b>₦150,000.00</b>
           <span className="pq-btn">Approve with PIN</span>
         </div>
-        <div className="bub me">Yes, go 👍</div>
-        <div className="bub ok">Done ✓ ₦150,000 is in your balance.</div>
+        <div className="bub me">Yes, go ahead</div>
+        <div className="bub ok">Done. ₦150,000 is in your balance.</div>
       </div>
       <div className="phone-input">
         Tell Knock what you want… <span>

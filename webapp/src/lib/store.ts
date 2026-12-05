@@ -82,6 +82,13 @@ function commit() {
   listeners.forEach((l) => l());
 }
 
+// Keep every open tab in step: a change in one tab shows up in the others at once.
+window.addEventListener('storage', (e) => {
+  if (e.key !== KEY) return;
+  db = load();
+  listeners.forEach((l) => l());
+});
+
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => listeners.delete(l);
@@ -188,15 +195,15 @@ export function verifyIdentity(bvn: string, nin: string) {
   if (!/^\d{11}$/.test(nin)) throw new Error('Your NIN is 11 digits.');
   mutate((u) => {
     u.tier = Math.max(u.tier, 2);
-    notify(u, 'You are now Tier 2', 'Withdrawals are unlocked and your limits are higher.');
+    notify(u, 'You are now Tier 2', 'Withdrawals are unlocked and your limits are higher.', true);
   });
 }
 
 // ---------------------------------------------------------------------------
 // Ledger helpers
 
-function notify(u: User, title: string, body: string) {
-  u.notices = [{ id: rid('ntc'), title, body, at: Date.now(), read: false }, ...u.notices].slice(0, 50);
+function notify(u: User, title: string, body: string, read = false) {
+  u.notices = [{ id: rid('ntc'), title, body, at: Date.now(), read }, ...u.notices].slice(0, 50);
 }
 
 function addTx(u: User, tx: Omit<Tx, 'id' | 'ref' | 'at'>): Tx {

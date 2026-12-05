@@ -1,8 +1,8 @@
 // Knock service worker: makes the app installable and lets the shell open
 // offline. Pages are network-first (so a new deploy shows up on the next
 // open); hashed assets are cache-first. Never caches API calls.
-const CACHE = 'knock-shell-v1';
-const SHELL = ['/', '/manifest.webmanifest', '/icons/Icon-192.png', '/icons/Icon-512.png', '/knock_mark.png', '/knock_mark_white.png'];
+const CACHE = 'knock-shell-v2';
+const SHELL = ['/', '/manifest.webmanifest', '/icons/Icon-192.png', '/icons/Icon-512.png', '/knock_mark.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

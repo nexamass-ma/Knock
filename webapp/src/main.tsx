@@ -1,12 +1,16 @@
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
-import { Landing } from './screens/Landing';
 import './styles.css';
+
+// The website and the app load separately, so visitors to the website don't download the app.
+const isApp = window.location.pathname.startsWith('/app');
+const Page = isApp ? lazy(() => import('./App').then((m) => ({ default: m.App }))) : lazy(() => import('./screens/Landing').then((m) => ({ default: m.Landing })));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {window.location.pathname.startsWith('/app') ? <App /> : <Landing />}
+    <Suspense fallback={null}>
+      <Page />
+    </Suspense>
   </StrictMode>,
 );
 

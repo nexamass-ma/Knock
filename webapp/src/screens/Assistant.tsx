@@ -7,7 +7,7 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 import { brandById, cableProviders, cryptoAssets, cryptoBuyNgnPerUsd, cryptoSellNgnPerUsd, dataPlans, giftBrands, networks } from '../lib/catalog';
 import { push } from '../lib/nav';
 import { buyCrypto, cryptoQuote, giftQuote, naira, payBill, sellCrypto, Tx, User } from '../lib/store';
-import { Button, Mark, PinSheet, Rows, Screen } from '../ui/kit';
+import { Button, PinSheet, Rows, Screen } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
 type Action = { label: string; rows: [string, string][]; run: () => Tx; doneText: (tx: Tx) => string };
@@ -69,7 +69,7 @@ function parse(text: string, me: User): Omit<Msg, 'id' | 'from'> {
           ['Amount', naira(amt)],
         ],
         run: () => payBill({ kind: 'airtime', provider: n.name, target: to, amount: amt }),
-        doneText: () => `Done ✓ ${naira(amt, 0)} ${n.name} airtime sent to ${to}.`,
+        doneText: () => `Done. ${naira(amt, 0)} ${n.name} airtime sent to ${to}.`,
       },
     };
   }
@@ -90,7 +90,7 @@ function parse(text: string, me: User): Omit<Msg, 'id' | 'from'> {
           ['Amount', naira(plan.price)],
         ],
         run: () => payBill({ kind: 'data', provider: n.name, target: to, amount: plan.price, plan: plan.name }),
-        doneText: () => `Done ✓ ${plan.name} is on ${to}.`,
+        doneText: () => `Done. ${plan.name} is on ${to}.`,
       },
     };
   }
@@ -120,7 +120,7 @@ function parse(text: string, me: User): Omit<Msg, 'id' | 'from'> {
           ['Price', `${naira(q.ngnPerUnit, 0)} / ${coin.symbol}`],
         ],
         run: () => buyCrypto(coin.symbol, amt),
-        doneText: (tx) => `Done ✓ ${tx.crypto?.units} ${coin.symbol} is in your crypto wallet.`,
+        doneText: (tx) => `Done. ${tx.crypto?.units} ${coin.symbol} is in your crypto wallet.`,
       },
     };
   }
@@ -140,7 +140,7 @@ function parse(text: string, me: User): Omit<Msg, 'id' | 'from'> {
           ['You get', naira(units * rate)],
         ],
         run: () => sellCrypto(coin.symbol, units),
-        doneText: (tx) => `Done ✓ ${naira(tx.amount)} is in your balance.`,
+        doneText: (tx) => `Done. ${naira(tx.amount)} is in your balance.`,
       },
     };
   }
@@ -160,14 +160,14 @@ function parse(text: string, me: User): Omit<Msg, 'id' | 'from'> {
     };
   }
 
-  if (/^(hi|hello|hey|good (morning|afternoon|evening))/.test(t)) return { text: `Hi ${me.name.split(' ')[0]} 👋 What do you want to do today?` };
+  if (/^(hi|hello|hey|good (morning|afternoon|evening))/.test(t)) return { text: `Hi ${me.name.split(' ')[0]}. What do you want to do today?` };
 
   return { text: 'I can sell gift cards and crypto, buy crypto, airtime and data, pay bills, and check your balance or rates. Try one of these:' };
 }
 
 export function Assistant({ me }: { me: User }) {
   const [msgs, setMsgs] = useState<Msg[]>(
-    saved ?? [{ id: seq++, from: 'bot', text: `Hi ${me.name.split(' ')[0]}, I’m Knock. Tell me what you want to do and I’ll price it. Nothing moves until you approve.` }],
+    saved ?? [{ id: seq++, from: 'bot', text: `Hi ${me.name.split(' ')[0]}, tell me what you want to do and I’ll price it for you. Nothing moves until you approve it with your PIN.` }],
   );
   const [input, setInput] = useState('');
   const [pinFor, setPinFor] = useState<Msg | null>(null);
@@ -194,7 +194,7 @@ export function Assistant({ me }: { me: User }) {
     setMsgs((m) => [...m.map((x) => (x.id === msg.id ? { ...x, state } : x)), { id: seq++, from: 'bot', text: reply }]);
 
   return (
-    <Screen title="Knock AI" action={<Mark size={26} />}>
+    <Screen title="Ask Knock">
       <div className="chat">
         {msgs.map((m) => (
           <div key={m.id} className={`msg ${m.from}`}>

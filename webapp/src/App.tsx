@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { push, reset, Route, useHomeTick, useStack } from './lib/nav';
 import { logOut, tick, useMe, User } from './lib/store';
 import { Assistant } from './screens/Assistant';
@@ -6,7 +6,7 @@ import { CreatePin, LogIn, SignUp, Welcome } from './screens/Auth';
 import { Deposit, Done, Notifications, Profile, Support, TxDetail, Verify, Withdraw } from './screens/Money';
 import { History, Home, Me, Trade } from './screens/Tabs';
 import { Bill, BillsHub, BuyCrypto, Rates, SellCrypto, SellGift, SendGift } from './screens/TradeFlows';
-import { ToastHost } from './ui/kit';
+import { Mark, toast, ToastHost } from './ui/kit';
 import { Icon } from './ui/Icon';
 
 type Tab = 'home' | 'trade' | 'history' | 'me';
@@ -52,43 +52,73 @@ function Signed({ me, onLogout }: { me: User; onLogout: () => void }) {
   const homeTick = useHomeTick();
   useEffect(() => setTab('home'), [homeTick]);
   const top = stack[stack.length - 1];
-  const tabs: [Tab, string, string][] = [
+
+  // Live feedback: when a pending item settles (card approved, crypto confirmed), say so right away.
+  const latest = me.notices[0];
+  const seen = useRef(latest?.id);
+  useEffect(() => {
+    if (latest && latest.id !== seen.current && !latest.read) toast(latest.title);
+    seen.current = latest?.id;
+  }, [latest]);
+
+  const pick = (t: Tab) => {
+    if (top) reset();
+    setTab(t);
+    document.querySelector('.tab-scroll')?.scrollTo(0, 0);
+  };
+  const items: [Tab | 'ask', string, string][] = [
     ['home', 'home', 'Home'],
     ['trade', 'trade', 'Trade'],
+    ['ask', 'chat', 'Ask Knock'],
     ['history', 'history', 'History'],
     ['me', 'user', 'Me'],
   ];
-  return (
-    <>
-      <div className="tabs-layer" hidden={!!top}>
-        <div className="tab-scroll">
-          {tab === 'home' && <Home me={me} />}
-          {tab === 'trade' && <Trade me={me} />}
-          {tab === 'history' && <History me={me} />}
-          {tab === 'me' && <Me me={me} onLogout={onLogout} />}
-        </div>
-        <nav className="bottom">
-          <div className="bottom-tabs">
-            {tabs.map(([t, icon, label]) => (
-              <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>
-                <span>
-                  <Icon name={icon} size={22} />
-                </span>
-                {label}
-              </button>
-            ))}
-          </div>
-          <button className="fab" onClick={() => push('assistant')} aria-label="Ask Knock">
-            <Icon name="chat" size={26} />
-          </button>
-        </nav>
-      </div>
-      {top && (
-        <div className="stack-layer" key={stack.length + top.name}>
-          <StackScreen route={top} me={me} />
-        </div>
+  const nav = (cls: string) => (
+    <nav className={cls} aria-label="Main">
+      {cls === 'side' && (
+        <a className="side-logo" href="/">
+          <Mark size={28} /> <b>Knock</b>
+        </a>
       )}
-    </>
+      {items.map(([t, icon, label]) =>
+        t === 'ask' ? (
+          <button key={t} className={`nav-ask${top?.name === 'assistant' ? ' on' : ''}`} onClick={() => (top?.name === 'assistant' ? undefined : push('assistant'))}>
+            <span>
+              <Icon name={icon} size={20} />
+            </span>
+            {label}
+          </button>
+        ) : (
+          <button key={t} className={t === tab && !top ? 'on' : ''} onClick={() => pick(t)} aria-current={t === tab ? 'page' : undefined}>
+            <span>
+              <Icon name={icon} size={22} />
+            </span>
+            {label}
+          </button>
+        ),
+      )}
+    </nav>
+  );
+  return (
+    <div className="signed">
+      {nav('side')}
+      <div className="main">
+        <div className="tabs-layer" hidden={!!top}>
+          <div className="tab-scroll">
+            {tab === 'home' && <Home me={me} />}
+            {tab === 'trade' && <Trade me={me} />}
+            {tab === 'history' && <History me={me} />}
+            {tab === 'me' && <Me me={me} onLogout={onLogout} />}
+          </div>
+        </div>
+        {top && (
+          <div className="stack-layer" key={stack.length + top.name}>
+            <StackScreen route={top} me={me} />
+          </div>
+        )}
+        {!top && nav('bottom')}
+      </div>
+    </div>
   );
 }
 

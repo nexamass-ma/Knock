@@ -1,143 +1,104 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { cryptoAssets, cryptoSellNgnPerUsd, tierRules } from '../lib/catalog';
 import { push } from '../lib/nav';
 import { naira, toggleHideBalance, Tx, User } from '../lib/store';
-import { Avatar, Empty, Mark, toast } from '../ui/kit';
+import { Avatar, copy, Empty, Mark } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
-const promos = [
-  { title: 'Sell gift cards', accent: 'for Naira, fast.', body: 'Apple, Amazon, Steam and more. Paid in minutes.', route: 'sellGift', tone: 'g' },
-  { title: 'Airtime & data.', accent: 'Sorted.', body: 'Top up any network in a couple of taps.', route: 'billsHub', tone: 'o' },
-  { title: 'Just ask Knock.', accent: 'One conversation.', body: 'Say what you want. Knock prices it, you approve.', route: 'assistant', tone: 'd' },
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+};
+
+const actions: [string, string, string, Record<string, string>?][] = [
+  ['tag', 'Sell gift card', 'sellGift'],
+  ['bitcoin', 'Sell crypto', 'sellCrypto'],
+  ['bag', 'Buy crypto', 'buyCrypto'],
+  ['phone', 'Airtime', 'bill', { kind: 'airtime' }],
+  ['wifi', 'Data', 'bill', { kind: 'data' }],
+  ['receipt', 'Pay bills', 'billsHub'],
+  ['gift', 'Send a gift', 'sendGift'],
+  ['trend', 'Rates', 'rates'],
 ];
 
 export function Home({ me }: { me: User }) {
   const pending = me.txs.filter((t) => t.status === 'pending' && t.amount > 0).reduce((s, t) => s + t.amount, 0);
   const unread = me.notices.filter((n) => !n.read).length;
-  const [slide, setSlide] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setSlide((x) => (x + 1) % promos.length), 4500);
-    return () => clearInterval(t);
-  }, []);
-  const actions: [string, string, string, string, Record<string, string>?][] = [
-    ['tag', 'Sell Gift Card', 'g', 'sellGift'],
-    ['bitcoin', 'Sell Crypto', 'o', 'sellCrypto'],
-    ['phone', 'Airtime', 'g', 'bill', { kind: 'airtime' }],
-    ['wifi', 'Data', 'o', 'bill', { kind: 'data' }],
-    ['receipt', 'Pay Bills', 'g', 'billsHub'],
-    ['gift', 'Send Gift', 'o', 'sendGift'],
-    ['trend', 'Rates', 'g', 'rates'],
-    ['card', 'Dollar Card', 'o', 'soon'],
-  ];
-  const p = promos[slide];
   return (
     <div className="tab home">
       <header className="home-head">
-        <Avatar name={me.name} size={42} />
         <div className="hello">
-          <span>Hello 👋</span>
-          <b>{me.name}</b>
+          <span>{greeting()}</span>
+          <b>{me.name.split(' ')[0]}</b>
         </div>
-        <button className="iconbtn" onClick={() => push('support')} aria-label="Help">
-          <Icon name="help" />
-        </button>
-        <button className="iconbtn bell" onClick={() => push('notifications')} aria-label="Notifications">
+        <button className="iconbtn bell" onClick={() => push('notifications')} aria-label={unread ? `${unread} new notifications` : 'Notifications'}>
           <Icon name="bell" />
           {unread > 0 && <i />}
         </button>
       </header>
 
       <section className="bal-card">
-        <div className="bal-top">
-          <span className="pill-glass">Naira balance</span>
-          <button className="iconbtn light" onClick={() => push('historyAll')} aria-label="History">
-            <Icon name="history" size={20} />
+        <div className="bal-label">
+          <span>Naira balance</span>
+          <button onClick={toggleHideBalance} aria-label={me.hideBalance ? 'Show balance' : 'Hide balance'}>
+            <Icon name={me.hideBalance ? 'eyeOff' : 'eye'} size={18} />
           </button>
         </div>
-        <div className="bal-row">
-          <div className="bal">{me.hideBalance ? '₦••••••' : naira(me.balance)}</div>
-          <button className="iconbtn light" onClick={toggleHideBalance} aria-label={me.hideBalance ? 'Show balance' : 'Hide balance'}>
-            <Icon name={me.hideBalance ? 'eyeOff' : 'eye'} size={20} />
+        <div className="bal">{me.hideBalance ? '₦ •••••' : naira(me.balance)}</div>
+        {pending > 0 && (
+          <button className="incoming" onClick={() => push('historyAll')}>
+            <Icon name="clock" size={14} /> {naira(pending, 0)} on the way
           </button>
-        </div>
-        {pending > 0 ? (
-          <span className="incoming">
-            <Icon name="clock" size={14} /> {naira(pending, 0)} incoming
-          </span>
-        ) : (
-          <span className="bal-sub">Available to spend</span>
         )}
+        <div className="bal-actions">
+          <button className="ba-main" onClick={() => push('deposit')}>
+            <Icon name="plus" size={18} /> Add money
+          </button>
+          <button className="ba-alt" onClick={() => push('withdraw')}>
+            <Icon name="arrowUpRight" size={18} /> Withdraw
+          </button>
+        </div>
       </section>
 
-      <div className="act-row">
-        <button onClick={() => push('deposit')}>
-          <Icon name="arrowDownLeft" size={18} /> Deposit
-        </button>
-        <button onClick={() => push('withdraw')}>
-          <Icon name="arrowUpRight" size={18} /> Withdraw
-        </button>
-        <button onClick={() => push('buyCrypto')}>
-          <Icon name="trade" size={18} /> Crypto
-        </button>
-      </div>
-
-      <button className="acct-strip" onClick={() => push('deposit')}>
-        <span className="flag">🇳🇬</span>
-        <span className="li-main">
-          <small>NGN account · 9PSB</small>
-          <b>{me.accountNumber}</b>
-        </span>
-        <span className="pill-btn">Add money</span>
+      <button className="acct-line" onClick={() => copy(me.accountNumber, 'Account number copied')}>
+        <span>9PSB account</span>
+        <b>{me.accountNumber}</b>
+        <Icon name="copy" size={15} />
       </button>
-
-      <button className={`promo promo-${p.tone}`} key={slide} onClick={() => push(p.route)}>
-        <div>
-          <b>
-            {p.title} <em>{p.accent}</em>
-          </b>
-          <p>{p.body}</p>
-        </div>
-        <Mark size={64} white />
-      </button>
-      <div className="dots small">
-        {promos.map((_, k) => (
-          <span key={k} className={k === slide ? 'on' : ''} onClick={() => setSlide(k)} />
-        ))}
-      </div>
 
       {me.tier < 2 && (
-        <button className="tier-card" onClick={() => push('verify')}>
-          <Icon name="shield" size={26} className="orange" />
-          <div>
-            <b>Complete your KYC</b>
-            <p>You are on Tier {me.tier}. Verify to unlock withdrawals and higher limits.</p>
-          </div>
-          <Icon name="chevron" size={18} />
+        <button className="notice-line" onClick={() => push('verify')}>
+          <i />
+          <span>Verify your BVN and NIN to withdraw and raise your limits.</span>
+          <b>Verify</b>
         </button>
       )}
 
-      <h2 className="sec">Quick actions</h2>
-      <div className="qa-grid boxed">
-        {actions.map(([icon, label, tone, route, params]) => (
-          <button key={label} className="qa" onClick={() => (route === 'soon' ? toast('Dollar card is coming soon') : push(route, params))}>
-            <span className={`qa-ic qa-${tone}`}>
-              <Icon name={icon} size={22} />
-              {route === 'soon' && <em className="soon">SOON</em>}
-            </span>
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
+      <section>
+        <h2 className="sec">What would you like to do?</h2>
+        <div className="qa-grid">
+          {actions.map(([icon, label, route, params]) => (
+            <button key={label} className="qa" onClick={() => push(route, params)}>
+              <span className="qa-ic">
+                <Icon name={icon} size={22} />
+              </span>
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
 
-      <div className="sec-row">
-        <h2 className="sec">Recent activity</h2>
-        {me.txs.length > 0 && <a onClick={() => push('historyAll')}>See all</a>}
-      </div>
-      {me.txs.length === 0 ? (
-        <Empty icon="history" title="No transactions yet" body="Deposit Naira or sell a gift card to get started." />
-      ) : (
-        <TxList txs={me.txs.slice(0, 5)} hide={me.hideBalance} />
-      )}
+      <section>
+        <div className="sec-row">
+          <h2 className="sec">Recent activity</h2>
+          {me.txs.length > 0 && <a onClick={() => push('historyAll')}>See all</a>}
+        </div>
+        {me.txs.length === 0 ? (
+          <Empty icon="history" title="Nothing here yet" body="Add money or sell a gift card, and your activity shows up here." />
+        ) : (
+          <TxList txs={me.txs.slice(0, 5)} hide={me.hideBalance} />
+        )}
+      </section>
     </div>
   );
 }
@@ -265,16 +226,13 @@ export function Me({ me, onLogout }: { me: User; onLogout: () => void }) {
         </div>
       </div>
       {me.tier < 2 && (
-        <button className="tier-card kyc" onClick={() => push('verify')}>
-          <Icon name="shield" size={26} className="orange" />
-          <div>
-            <b>Complete your KYC</b>
-            <p>Verify your identity to unlock all features and keep your account secure.</p>
-          </div>
-          <Icon name="chevron" size={18} />
+        <button className="notice-line" onClick={() => push('verify')}>
+          <i />
+          <span>Verify your identity to withdraw and raise your limits.</span>
+          <b>Verify</b>
         </button>
       )}
-      <h2 className="sec">Profile information</h2>
+      <h2 className="sec">Account</h2>
       <div className="list-card">
         {(
           [

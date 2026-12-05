@@ -36,7 +36,6 @@ export function Deposit({ me }: { me: User }) {
         onClick={() => {
           try {
             simulateDeposit(parseAmount(amt));
-            toast(`${naira(parseAmount(amt))} received`);
             reset();
           } catch (e) {
             toast((e as Error).message);

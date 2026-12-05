@@ -1,96 +1,29 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { logIn, setPin, signUp } from '../lib/store';
 import { Button, Field, Keypad, Mark, PinDots } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
-const scenes = [
-  { a: 'Your money.', b: 'One conversation.', body: 'Tell Knock what you want. It prices it, you approve, it moves.', art: 'chat' },
-  { a: 'Sell crypto & gift cards', b: 'for Naira, fast.', body: 'Live rates, locked before you confirm. Paid to your balance in minutes.', art: 'coins' },
-  { a: 'Airtime, data, bills.', b: 'Sorted.', body: 'Power, cable, airtime and data in a couple of taps.', art: 'bills' },
-  { a: 'A dollar card', b: 'for every checkout.', body: 'A virtual USD card for shopping and subscriptions. Coming soon.', art: 'card' },
-];
-
-function Art({ kind }: { kind: string }) {
-  if (kind === 'chat')
-    return (
-      <div className="art art-chat">
-        <div className="bub me">Sell my $100 gift card</div>
-        <div className="bub">Rate is ₦1,180 per $. You get ₦118,000. Go ahead?</div>
-        <div className="bub me">Yes, go 👍</div>
-        <div className="bub ok">Done ✓ ₦118,000 is in your balance.</div>
-      </div>
-    );
-  if (kind === 'coins')
-    return (
-      <div className="art art-coins">
-        <span className="naira">₦</span>
-        {['₿', 'Ξ', '₮', '$', '◎'].map((g, i) => (
-          <span key={g} className="coin" style={{ ['--i' as string]: i }}>
-            {g}
-          </span>
-        ))}
-      </div>
-    );
-  if (kind === 'bills')
-    return (
-      <div className="art art-bills">
-        {[
-          ['bolt', 'Power'],
-          ['wifi', 'Data'],
-          ['phone', 'Airtime'],
-          ['tv', 'Cable'],
-        ].map(([i, l], k) => (
-          <div key={l} className="tile" style={{ ['--i' as string]: k }}>
-            <Icon name={i} size={26} />
-            <span>{l}</span>
-          </div>
-        ))}
-      </div>
-    );
-  return (
-    <div className="art art-card">
-      <div className="vcard">
-        <Mark size={30} white />
-        <span className="vnum">•••• 4821</span>
-        <span className="vusd">USD</span>
-      </div>
-    </div>
-  );
-}
-
 export function Welcome({ go }: { go: (s: 'signup' | 'login') => void }) {
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setI((x) => (x + 1) % scenes.length), 3800);
-    return () => clearInterval(t);
-  }, []);
-  const s = scenes[i];
   return (
     <div className="welcome">
-      <div className="welcome-brand">
-        <Mark size={34} />
-        <b>KNOCK</b>
-      </div>
-      <div className="welcome-stage" key={i}>
-        <Art kind={s.art} />
+      <a className="welcome-brand" href="/">
+        <Mark size={30} />
+        <b>Knock</b>
+      </a>
+      <div className="welcome-stage">
         <h1>
-          {s.a}
+          Your money.
           <br />
-          <em>{s.b}</em>
+          One conversation.
         </h1>
-        <p>{s.body}</p>
-      </div>
-      <div className="dots">
-        {scenes.map((_, k) => (
-          <span key={k} className={k === i ? 'on' : ''} onClick={() => setI(k)} />
-        ))}
+        <p>Sell gift cards and crypto, pay bills and hold Naira by telling Knock what you want. You approve every move with your PIN.</p>
       </div>
       <div className="welcome-actions">
-        <Button onClick={() => go('signup')}>Create Account</Button>
+        <Button onClick={() => go('signup')}>Create account</Button>
         <Button kind="secondary" onClick={() => go('login')}>
-          Log In
+          Log in
         </Button>
-        <small>Prototype running on a sandbox. No real money moves.</small>
+        <small>Preview on a sandbox. No real money moves.</small>
       </div>
     </div>
   );
@@ -128,7 +61,7 @@ export function SignUp({ back, toLogin }: { back: () => void; toLogin: () => voi
       </Field>
       <Field label="Phone number">
         <div className="prefix">
-          <span>🇳🇬 +234</span>
+          <span>+234</span>
           <input value={f.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel-national" placeholder="0803 123 4567" />
         </div>
       </Field>
