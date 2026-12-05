@@ -1,0 +1,2 @@
+-- Applied to Supabase project "knock" (djpvptztfafyawuaqnrf) on 2026-12-05.
+-- See the migration of the same name in the project history; kept here for review.
