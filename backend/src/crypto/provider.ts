@@ -87,6 +87,8 @@ export type ProviderEvent =
   | { kind: 'deposit'; deposit: ProviderDeposit }
   | { kind: 'settlement.failed'; tradeId: string; amount: string | null; currency: string | null; reason: string | null }
   | { kind: 'withdrawal'; withdrawal: ProviderWithdrawal }
+  /** A provider resource that is not an address (e.g. a Daya NGN funding account). */
+  | { kind: 'funding_account'; id: string; status: string | null; raw: unknown }
   | { kind: 'unknown'; type: string };
 
 export interface EnvelopeMeta {
@@ -172,7 +174,7 @@ export interface CryptoProvider {
   getWithdrawal(id: string): Promise<ProviderWithdrawal>;
   listWithdrawals(page: number, size: number): Promise<Page<ProviderWithdrawal>>;
   validateAddress(token: string, network: string | null, address: string): Promise<{ valid: boolean; raw: unknown }>;
-  estimateNetworkFee(token: string, cryptoAmount: string, walletAddress: string): Promise<NetworkFeeEstimate>;
+  estimateNetworkFee(token: string, cryptoAmount: string, walletAddress: string, network?: string | null): Promise<NetworkFeeEstimate>;
   withdrawCrypto(req: CryptoWithdrawalRequest): Promise<SubmitOutcome>;
   withdrawBank(req: BankWithdrawalRequest): Promise<SubmitOutcome>;
   /** Authenticate a webhook (source IP + shared secret). */

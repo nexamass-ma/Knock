@@ -7,6 +7,7 @@ import { clientIp, verifySupabaseJwt, type Principal } from './auth.ts';
 import { toJson } from './json.ts';
 import { RateLimiter } from '../ratelimit.ts';
 import { customerWithdrawal, type CryptoService, type WithdrawalBody } from './service.ts';
+import type { DayaOnramps } from './daya/onramp.ts';
 
 export interface HttpDeps {
   svc: CryptoService;
@@ -19,6 +20,8 @@ export interface HttpDeps {
    */
   verifyTransactionAuth: (user: Principal, proof: string | null, body: WithdrawalBody) => Promise<boolean>;
   maxBodyBytes?: number;
+  /** Daya-only routes: naira onramps, quotes, live chains and fees, bank lookup. */
+  daya?: DayaOnramps;
 }
 
 const send = (res: ServerResponse, status: number, body: unknown) => {
@@ -39,7 +42,7 @@ async function readBody(req: IncomingMessage, max: number): Promise<string> {
 
 const STATUS: Record<string, number> = {
   unauthenticated: 401, forbidden: 403, kyc_required: 403, account_restricted: 403, not_found: 404, insufficient_funds: 422,
-  limit_exceeded: 422, link_expired: 410, over_target: 422, invalid_amount: 422, reference_required: 422, method_unavailable: 422, feature_disabled: 409, address_unavailable: 502, invalid_destination: 422, asset_unavailable: 422, bank_required: 422, bank_not_linked: 422, try_later: 503, rate_limited: 429,
+  limit_exceeded: 422, link_expired: 410, over_target: 422, invalid_amount: 422, reference_required: 422, method_unavailable: 422, feature_disabled: 409, address_unavailable: 502, invalid_destination: 422, asset_unavailable: 422, bank_required: 422, bank_not_linked: 422, try_later: 503, rate_limited: 429, profile_incomplete: 422,
 };
 
 /** Customer-safe error: code + plain message, never provider wording. */
@@ -134,6 +137,10 @@ export function createCryptoHttp(d: HttpDeps): Server {
         const key = (req.headers['idempotency-key'] as string) ?? '';
         return send(res, 200, { withdrawal: await svc.createWithdrawal(u.userId, key, body) });
       }
+      if (d.daya && path.startsWith('/v1/')) {
+        const handled = await dayaRoute(d.daya, req, res, url, auth, () => readBody(req, max));
+        if (handled) return;
+      }
       const m = /^\/v1\/withdrawals\/([0-9a-f-]{36})$/.exec(path);
       if (req.method === 'GET' && m) {
         const u = auth(req);
@@ -147,4 +154,65 @@ export function createCryptoHttp(d: HttpDeps): Server {
       fail(res, e);
     }
   });
+}
+
+/** Daya routes. Server-side only; the app never sees the Daya key. */
+async function dayaRoute(daya: DayaOnramps, req: IncomingMessage, res: ServerResponse, url: URL,
+  auth: (req: IncomingMessage) => Principal, body: () => Promise<string>): Promise<boolean> {
+  const path = url.pathname;
+  const q = (k: string) => url.searchParams.get(k) ?? '';
+  if (req.method === 'GET' && path === '/v1/crypto/chains') {
+    auth(req);
+    send(res, 200, { chains: await daya.chains() });
+    return true;
+  }
+  if (req.method === 'GET' && path === '/v1/crypto/fees') {
+    auth(req);
+    send(res, 200, { fees: await daya.fees() });
+    return true;
+  }
+  if (req.method === 'GET' && path === '/v1/crypto/onramps/quote') {
+    auth(req);
+    const asset = (q('asset') || 'USDC').toUpperCase();
+    if (asset !== 'USDC' && asset !== 'USDT') throw new ApiError('asset_unavailable', 'Choose USDC or USDT.');
+    send(res, 200, { quote: await daya.quoteOnramp(q('amount_ngn'), asset) });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/crypto/onramps') {
+    const u = auth(req);
+    const b = JSON.parse((await body()) || '{}');
+    send(res, 200, { onramp: await daya.createOnramp(u.userId, (req.headers['idempotency-key'] as string) ?? '', b) });
+    return true;
+  }
+  if (req.method === 'GET' && path === '/v1/crypto/onramps') {
+    const u = auth(req);
+    send(res, 200, { onramps: await daya.listOnramps(u.userId) });
+    return true;
+  }
+  const m = /^\/v1\/crypto\/onramps\/([0-9a-f-]{36})$/.exec(path);
+  if (req.method === 'GET' && m) {
+    const u = auth(req);
+    send(res, 200, { onramp: await daya.getOnramp(u.userId, m[1]) });
+    return true;
+  }
+  if (req.method === 'GET' && path === '/v1/crypto/offramps/quote') {
+    auth(req);
+    const asset = q('asset').toUpperCase();
+    if (asset !== 'USDC' && asset !== 'USDT') throw new ApiError('asset_unavailable', 'Choose USDC or USDT.');
+    if (!/^[A-Z]{2,12}$/.test(q('chain').toUpperCase())) throw new ApiError('bad_request', 'chain is required');
+    send(res, 200, { quote: await daya.quoteOfframp(q('amount'), asset, q('chain')) });
+    return true;
+  }
+  if (req.method === 'GET' && path === '/v1/banks') {
+    auth(req);
+    send(res, 200, { banks: await daya.banks() });
+    return true;
+  }
+  if (req.method === 'POST' && path === '/v1/banks/resolve') {
+    auth(req);
+    const b = JSON.parse((await body()) || '{}');
+    send(res, 200, { account: await daya.resolveBank(String(b.account_number ?? ''), String(b.bank_code ?? '')) });
+    return true;
+  }
+  return false;
 }
