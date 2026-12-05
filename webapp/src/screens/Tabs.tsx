@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { depositLabel } from './Dollars';
-import { tierRules, usdSellNgn } from '../lib/catalog';
+import { tierRules } from '../lib/catalog';
+import { sellRate, useRates } from '../lib/rates';
 import { push } from '../lib/nav';
+import { useCountUp } from '../lib/feel';
 import { naira, toggleHideBalance, Tx, usd, User } from '../lib/store';
 import { Avatar, copy, Empty, Mark } from '../ui/kit';
 import { Icon } from '../ui/Icon';
@@ -27,6 +29,9 @@ export function Home({ me }: { me: User }) {
   const unread = me.notices.filter((n) => !n.read).length;
   const [view, setView] = useState<'ngn' | 'usd'>('ngn');
   const dollars = view === 'usd';
+  useRates();
+  const ngnShown = useCountUp(me.balance);
+  const usdShown = useCountUp(me.usd);
   return (
     <div className="tab home">
       <header className="home-head">
@@ -55,9 +60,9 @@ export function Home({ me }: { me: User }) {
             <Icon name={me.hideBalance ? 'eyeOff' : 'eye'} size={18} />
           </button>
         </div>
-        <div className="bal">{me.hideBalance ? (dollars ? '$ •••••' : '₦ •••••') : dollars ? usd(me.usd) : naira(me.balance)}</div>
+        <div className="bal">{me.hideBalance ? (dollars ? '$ •••••' : '₦ •••••') : dollars ? usd(usdShown) : naira(ngnShown)}</div>
         {dollars ? (
-          <small className="bal-sub">≈ {me.hideBalance ? '•••' : naira(me.usd * usdSellNgn, 0)} at today's rate</small>
+          <small className="bal-sub">≈ {me.hideBalance ? '•••' : naira(me.usd * sellRate(), 0)} at today's rate</small>
         ) : (
           pending > 0 && (
             <button className="incoming" onClick={() => push('historyAll')}>

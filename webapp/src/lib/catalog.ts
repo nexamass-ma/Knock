@@ -119,22 +119,50 @@ export const bettingProviders: Biller[] = [
   { id: '1xbet', name: '1xBet', color: '#1A5DA8' },
 ];
 
+// Nigerian banks and payment institutions with their transfer codes, as used by
+// Paystack/NIBSS bank resolution. Sorted by name; most used banks first in pickers.
 export const banks: [string, string][] = [
   ['044', 'Access Bank'],
-  ['058', 'GTBank'],
-  ['057', 'Zenith Bank'],
-  ['011', 'First Bank'],
-  ['033', 'UBA'],
-  ['090267', 'Kuda'],
-  ['999992', 'OPay'],
-  ['120001', '9PSB'],
-  ['50515', 'Moniepoint'],
-  ['035', 'Wema Bank'],
-  ['232', 'Sterling Bank'],
+  ['063', 'Access Bank (Diamond)'],
+  ['565', 'Carbon'],
+  ['023', 'Citibank Nigeria'],
+  ['050', 'Ecobank Nigeria'],
+  ['51318', 'FairMoney Microfinance Bank'],
   ['070', 'Fidelity Bank'],
-  ['221', 'Stanbic IBTC'],
+  ['011', 'First Bank of Nigeria'],
+  ['214', 'First City Monument Bank'],
+  ['00103', 'Globus Bank'],
+  ['058', 'Guaranty Trust Bank'],
+  ['030', 'Heritage Bank'],
+  ['301', 'Jaiz Bank'],
+  ['082', 'Keystone Bank'],
+  ['50211', 'Kuda Bank'],
+  ['303', 'Lotus Bank'],
+  ['50515', 'Moniepoint MFB'],
+  ['120001', '9mobile 9Payment Service Bank (9PSB)'],
+  ['999992', 'OPay'],
+  ['107', 'Optimus Bank'],
+  ['999991', 'PalmPay'],
+  ['104', 'Parallex Bank'],
+  ['076', 'Polaris Bank'],
+  ['105', 'PremiumTrust Bank'],
+  ['101', 'Providus Bank'],
+  ['106', 'Signature Bank'],
+  ['221', 'Stanbic IBTC Bank'],
+  ['068', 'Standard Chartered Bank'],
+  ['232', 'Sterling Bank'],
+  ['100', 'Suntrust Bank'],
+  ['302', 'TAJBank'],
+  ['102', 'Titan Trust Bank'],
+  ['032', 'Union Bank of Nigeria'],
+  ['033', 'United Bank for Africa'],
+  ['215', 'Unity Bank'],
+  ['566', 'VFD Microfinance Bank'],
+  ['035', 'Wema Bank'],
+  ['057', 'Zenith Bank'],
 ];
-export const bankName = (code: string) => banks.find((b) => b[0] === code)?.[1] ?? 'Bank';
+const bankAlias: Record<string, string> = { '090267': '50211' };
+export const bankName = (code: string) => banks.find((b) => b[0] === (bankAlias[code] ?? code))?.[1] ?? 'Bank';
 
 /** [Guess] Limits are placeholders until compliance sets them. */
 export const tierRules = [

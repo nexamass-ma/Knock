@@ -4,14 +4,14 @@ import {
   brandById,
   cableProviders,
   currencySymbols,
-  usdBuyNgn,
-  usdSellNgn,
   dataPlans,
   discos,
   giftBrands,
   networks,
   sendDenominations,
 } from '../lib/catalog';
+import { buyRate, sellRate, useRates } from '../lib/rates';
+import { RateSource } from './Dollars';
 import { push } from '../lib/nav';
 import {
   giftQuote,
@@ -146,6 +146,7 @@ export function SellGift({ initialBrand, initialCurrency, initialFace }: { initi
 
 export function Rates() {
   const [tab, setTab] = useState<'Gift cards' | 'Dollars'>('Dollars');
+  useRates();
   return (
     <Screen title="Current rates">
       <Chips options={['Dollars', 'Gift cards'] as ('Gift cards' | 'Dollars')[]} value={tab} onChange={setTab} />
@@ -183,7 +184,7 @@ export function Rates() {
               <span className="li-main">
                 <b>{n}</b>
                 <small>
-                  You buy at {naira(usdBuyNgn)} · You sell at {naira(usdSellNgn)} per $1
+                  You buy at {naira(buyRate())} · You sell at {naira(sellRate())} per $1
                 </small>
               </span>
               <Icon name="chevron" size={18} />
@@ -191,7 +192,7 @@ export function Rates() {
           ))}
         </div>
       )}
-      <p className="tiny center">Sandbox rates. Live rates come from the pricing engine.</p>
+      {tab === 'Dollars' ? <RateSource /> : <p className="tiny center">Sandbox gift card rates. Live rates come from the pricing engine.</p>}
     </Screen>
   );
 }

@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { reset, Route, useHomeTick, useStack } from './lib/nav';
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { back, reset, Route, useHomeTick, useStack } from './lib/nav';
+import { refreshRates } from './lib/rates';
+import { haptic, useEdgeSwipeBack, usePullToRefresh } from './lib/feel';
 import { logOut, tick, useMe, User } from './lib/store';
 import { CreatePin, LogIn, SignUp, Welcome } from './screens/Auth';
 import { Deposit, Done, Notifications, Profile, Support, TxDetail, Verify, Withdraw } from './screens/Money';
@@ -62,6 +64,7 @@ function Signed({ me, onLogout }: { me: User; onLogout: () => void }) {
   }, [latest]);
 
   const pick = (t: Tab) => {
+    if (t !== tab) haptic();
     if (top) reset();
     setTab(t);
     document.querySelector('.tab-scroll')?.scrollTo(0, 0);
@@ -90,26 +93,90 @@ function Signed({ me, onLogout }: { me: User; onLogout: () => void }) {
       ))}
     </nav>
   );
+  // Screens slide in from the right and slide back out when you go back.
+  const prev = useRef<Route[]>(stack);
+  const swiped = useRef(false);
+  const [leaving, setLeaving] = useState<{ route: Route; key: string } | null>(null);
+  useLayoutEffect(() => {
+    const p = prev.current;
+    prev.current = stack;
+    if (stack.length < p.length && !swiped.current) {
+      const r = p[p.length - 1];
+      setLeaving({ route: r, key: `${p.length - 1}-${r.name}-out` });
+      const t = setTimeout(() => setLeaving(null), 280);
+      return () => clearTimeout(t);
+    }
+    swiped.current = false;
+  }, [stack]);
+
+  const topRef = useRef<HTMLDivElement>(null);
+  useEdgeSwipeBack(
+    topRef,
+    () => {
+      swiped.current = true;
+      back();
+    },
+    !!top,
+  );
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const { pull, busy } = usePullToRefresh(scrollRef, () => {
+    tick();
+    return refreshRates();
+  });
+
+  const inert = (on: boolean) => (on ? ({ inert: '' } as Record<string, string>) : {});
   return (
     <div className="signed">
       {nav('side')}
       <div className="main">
-        <div className="tabs-layer" hidden={!!top}>
-          <div className="tab-scroll">
-            {tab === 'home' && <Home me={me} />}
-            {tab === 'dollars' && <DollarsTab me={me} />}
-            {tab === 'trade' && <Trade />}
-            {tab === 'history' && <History me={me} />}
-            {tab === 'me' && <Me me={me} onLogout={onLogout} />}
+        <div className={'tabs-layer' + (top ? ' below' : '')} aria-hidden={!!top || undefined} {...inert(!!top)}>
+          <div className="tab-scroll" ref={scrollRef}>
+            <div className={'ptr' + (busy ? ' busy' : '')} style={{ height: pull }} aria-hidden>
+              <span style={{ transform: `rotate(${pull * 4}deg)`, opacity: Math.min(1, pull / 56) }}>
+                <Icon name="refresh" size={18} />
+              </span>
+            </div>
+            <div className="tab-in" key={tab}>
+              {tab === 'home' && <Home me={me} />}
+              {tab === 'dollars' && <DollarsTab me={me} />}
+              {tab === 'trade' && <Trade />}
+              {tab === 'history' && <History me={me} />}
+              {tab === 'me' && <Me me={me} onLogout={onLogout} />}
+            </div>
           </div>
+          {nav('bottom')}
         </div>
-        {top && (
-          <div className="stack-layer" key={stack.length + top.name}>
-            <StackScreen route={top} me={me} />
+        {stack.map((r, i) => {
+          const isTop = i === stack.length - 1;
+          return (
+            <Layer key={`${i}-${r.name}`} cls={isTop ? 'top' : i === stack.length - 2 ? 'below' : 'below deep'} innerRef={isTop ? topRef : undefined} inert={!isTop}>
+              <StackScreen route={r} me={me} />
+            </Layer>
+          );
+        })}
+        {leaving && (
+          <div key={leaving.key} className="stack-layer leaving" aria-hidden>
+            <StackScreen route={leaving.route} me={me} />
           </div>
         )}
-        {!top && nav('bottom')}
       </div>
+    </div>
+  );
+}
+
+/** A pushed screen. It plays the slide-in only when it first appears. */
+function Layer({ cls, innerRef, inert, children }: { cls: string; innerRef?: React.Ref<HTMLDivElement>; inert: boolean; children: ReactNode }) {
+  const [entering, setEntering] = useState(true);
+  return (
+    <div
+      ref={innerRef}
+      className={`stack-layer ${cls}${entering ? ' entering' : ''}`}
+      onAnimationEnd={(e) => e.target === e.currentTarget && setEntering(false)}
+      aria-hidden={inert || undefined}
+      {...(inert ? { inert: '' } : {})}
+    >
+      {children}
     </div>
   );
 }

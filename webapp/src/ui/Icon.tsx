@@ -15,6 +15,7 @@ const paths: Record<string, string> = {
   arrowDownLeft: 'M17 7 7 17M16 17H7V8',
   arrowRight: 'M5 12h14M13 6l6 6-6 6',
   arrowDown: 'M12 5v14M6 13l6 6 6-6',
+  refresh: 'M20 11a8 8 0 0 0-14.5-4.5L4 8M4 3v5h5M4 13a8 8 0 0 0 14.5 4.5L20 16M20 21v-5h-5',
   tag: 'M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01',
   bag: 'M5 8h14l-1 12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM9 8V6a3 3 0 0 1 6 0v2',
   trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',

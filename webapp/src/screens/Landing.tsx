@@ -1,7 +1,8 @@
 // Public website: the front door at "/". Sign up and log in lead into the app at "/app".
 import { useEffect, useRef, useState } from 'react';
 import { bg, photos } from '../lib/photos';
-import { useMe } from '../lib/store';
+import { knockRates, rateLabel, useRates } from '../lib/rates';
+import { naira, useMe } from '../lib/store';
 import { Mark } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
@@ -378,6 +379,9 @@ function KnockCard({ onTrade }: { onTrade: () => void }) {
 
   const open = phase === 'open';
   const buy = side === 'buy';
+  const rs = useRates();
+  const k = knockRates(asset);
+  const rate = buy ? k.buy : k.sell;
   const tapping = phase === 'knock' && taps.length > 0;
   return (
     <div className="knock-stage">
@@ -415,14 +419,15 @@ function KnockCard({ onTrade }: { onTrade: () => void }) {
             </div>
             <div className="kc-rows">
               <span>{buy ? 'You pay' : 'You get'}</span>
-              <b>{buy ? '₦158,500.00' : '₦153,500.00'}</b>
+              <b>{naira(rate * 100)}</b>
               <span>Rate</span>
-              <b>{buy ? '₦1,585.00' : '₦1,535.00'} per $1</b>
+              <b>{naira(rate)} per $1</b>
               <span>Fee</span>
               <b>₦0.00</b>
             </div>
+            <small className="kc-src">{rateLabel(rs)}</small>
             <div className="kc-foot">
-              <span>Example rate · locked 0:{String(left).padStart(2, '0')}</span>
+              <span title={rateLabel(rs)}>{k.live ? 'Live market rate' : 'Example rate'} · locked 0:{String(left).padStart(2, '0')}</span>
               <button className="btn-white" onClick={onTrade}>
                 {buy ? 'Buy' : 'Sell'} {asset}
               </button>

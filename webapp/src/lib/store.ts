@@ -3,7 +3,8 @@
 // operations the Supabase backend will expose, so screens do not change when
 // the real API is wired in.
 import { useSyncExternalStore } from 'react';
-import { bankName, brandById, cardTypeFactor, currencySymbols, eurUsd, tierRules, usdBuyNgn, usdSellNgn } from './catalog';
+import { bankName, brandById, cardTypeFactor, currencySymbols, eurUsd, tierRules } from './catalog';
+import { buyRate, sellRate } from './rates';
 
 export type TxStatus = 'pending' | 'completed' | 'failed';
 export type TxKind =
@@ -263,7 +264,7 @@ export function tick() {
         if (state === 'COMPLETED') {
           next.status = 'completed';
           if (t.deposit.credit === 'ngn') {
-            const ngn = round2((t.usd ?? 0) * usdSellNgn);
+            const ngn = round2((t.usd ?? 0) * sellRate());
             next.amount = ngn;
             next.usd = undefined;
             next.details = [...t.details, ['Naira credited', naira(ngn)]];
@@ -410,7 +411,7 @@ const quoteSeconds = 30;
 
 /** Locked-rate preview. `amount` is NGN for buy and USD for sell. */
 export function dollarQuote(side: 'buy' | 'sell', amount: number): Quote {
-  const rate = side === 'buy' ? usdBuyNgn : usdSellNgn;
+  const rate = side === 'buy' ? buyRate() : sellRate();
   const fee = 0; // Knock's own fee: decision pending (Daya developer_fee vs Knock schedule).
   const ngn = side === 'buy' ? amount : round2(amount * rate);
   const usd = side === 'buy' ? truncCents(amount / rate) : amount;
@@ -505,8 +506,8 @@ export function createOnramp(amountNgn: number, asset: 'USDT' | 'USDC') {
       asset,
       requestNgn: amountNgn,
       payNgn: amountNgn + charge,
-      usd: truncCents(amountNgn / usdBuyNgn),
-      rate: usdBuyNgn,
+      usd: truncCents(amountNgn / buyRate()),
+      rate: buyRate(),
       bank: 'Sandbox Bank',
       accountNumber: '99' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'),
       accountName: `KNOCK / ${u.name.toUpperCase()}`,
@@ -591,7 +592,7 @@ export function simulateStableDeposit(asset: 'USDT' | 'USDC', chain: string, amo
       details: [
         ['Asset', `${asset} on ${chain}`],
         ['Amount', usd(amount)],
-        ...(toNaira ? ([['Converts at', `${naira(usdSellNgn)} per $1`]] as [string, string][]) : []),
+        ...(toNaira ? ([['Converts at', `${naira(sellRate())} per $1`]] as [string, string][]) : []),
       ],
     });
   });

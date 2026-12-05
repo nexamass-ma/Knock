@@ -3,7 +3,9 @@
 // amount for bank-transfer buys, a countdown on every rate and transfer window, and
 // deposits that move through received, processing, completed, on review or failed.
 import { useEffect, useState } from 'react';
-import { banks, bankName, tierRules, usdBuyNgn, usdSellNgn } from '../lib/catalog';
+import { banks, bankName, tierRules } from '../lib/catalog';
+import { useCountUp } from '../lib/feel';
+import { buyRate, knockRates, sellRate, useRates, rateLabel, refreshRates } from '../lib/rates';
 import { push, replace } from '../lib/nav';
 import {
   buyDollars,
@@ -47,16 +49,34 @@ const clock = (ms: number) => {
 
 // ---------------------------------------------------------------------------
 
+/** Where the dollar rate comes from and when it last updated. Tap to refresh. */
+export function RateSource() {
+  const r = useRates();
+  const k = knockRates();
+  return (
+    <button className={'rate-src' + (r.loading ? ' spin' : '') + (k.live && !k.stale ? ' live' : '')} onClick={() => refreshRates()} aria-label="Refresh rate">
+      <i />
+      <span>
+        {rateLabel(r)}
+        {k.live && <> · Knock price is market ±1% (sandbox)</>}
+      </span>
+      <Icon name="refresh" size={14} />
+    </button>
+  );
+}
+
 export function DollarsTab({ me }: { me: User }) {
+  useRates();
+  const shown = useCountUp(me.usd);
   const txs = me.txs.filter((t) => t.usd !== undefined || t.kind.startsWith('usd_'));
   return (
     <div className="tab">
       <h1 className="tab-title">Dollars</h1>
       <section className="usd-card">
         <span>Dollar balance</span>
-        <div className="bal">{me.hideBalance ? '$ •••••' : usd(me.usd)}</div>
+        <div className="bal">{me.hideBalance ? '$ •••••' : usd(shown)}</div>
         <small>
-          Held as USDT and USDC · ≈ {naira(me.usd * usdSellNgn, 0)}
+          Held as USDT and USDC · ≈ {naira(me.usd * sellRate(), 0)}
         </small>
         <div className="bal-actions">
           <button className="ba-main" onClick={() => push('buyDollars')}>
@@ -94,10 +114,11 @@ export function DollarsTab({ me }: { me: User }) {
 
       <div className="rate-line">
         <span>Today</span>
-        <b>Buy {naira(usdBuyNgn)}</b>
-        <b>Sell {naira(usdSellNgn)}</b>
+        <b>Buy {naira(buyRate())}</b>
+        <b>Sell {naira(sellRate())}</b>
         <span>per $1</span>
       </div>
+      <RateSource />
 
       <h2 className="sec">Dollar activity</h2>
       {txs.length === 0 ? <Empty icon="dollar" title="No dollar activity yet" body="Buy dollars or receive USDT and USDC, and it shows up here." /> : <TxList txs={txs.slice(0, 8)} hide={me.hideBalance} />}
@@ -342,8 +363,8 @@ export function BuyByTransfer({ me, id }: { me: User; id?: string }) {
           <div className="quote">
             <Rows
               rows={[
-                ['Rate', `${naira(usdBuyNgn)} per $1`],
-                ['You get about', <span className="green">{usd(Math.floor((ngn / usdBuyNgn) * 100) / 100)}</span>],
+                ['Rate', `${naira(buyRate())} per $1`],
+                ['You get about', <span className="green">{usd(Math.floor((ngn / buyRate()) * 100) / 100)}</span>],
               ]}
             />
             <p className="tiny">The exact amount to send, including the bank collection charge, shows on the next screen.</p>
@@ -516,7 +537,7 @@ export function Receive({ me }: { me: User }) {
       <label className="toggle-row">
         <span>
           <b>Turn it into Naira on arrival</b>
-          <small>{me.autoNaira ? `Converts at ${naira(usdSellNgn)} per $1 into your Naira balance` : 'Off: it stays in your dollar balance'}</small>
+          <small>{me.autoNaira ? `Converts at ${naira(sellRate())} per $1 into your Naira balance` : 'Off: it stays in your dollar balance'}</small>
         </span>
         <input type="checkbox" checked={me.autoNaira} onChange={(e) => setAutoNaira(e.target.checked)} />
       </label>

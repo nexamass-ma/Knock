@@ -1,4 +1,5 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { haptic, useDragToClose } from '../lib/feel';
 import { back } from '../lib/nav';
 import { checkPin } from '../lib/store';
 import { Icon } from './Icon';
@@ -41,7 +42,7 @@ export function Chips<T extends string>({ options, value, onChange, render }: { 
   return (
     <div className="chips">
       {options.map((o) => (
-        <button type="button" key={o} className={`chip${o === value ? ' chip-on' : ''}`} onClick={() => onChange(o)}>
+        <button type="button" key={o} className={`chip${o === value ? ' chip-on' : ''}`} onClick={() => (o !== value && haptic(), onChange(o))}>
           {render ? render(o) : o}
         </button>
       ))}
@@ -67,10 +68,12 @@ export function Banner({ children, tone = 'info' }: { children: ReactNode; tone?
 }
 
 export function Sheet({ open, onClose, children, title }: { open: boolean; onClose: () => void; children: ReactNode; title?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useDragToClose(ref, onClose, open);
   if (!open) return null;
   return (
     <div className="sheet-scrim" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+      <div className="sheet" ref={ref} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="sheet-grip" />
         {title && <h2 className="sheet-title">{title}</h2>}
         {children}
@@ -96,8 +99,11 @@ export function PinSheet({ open, onClose, onOk, title = 'Enter your PIN', summar
     setPin(next);
     if (next.length === 4) {
       setTimeout(() => {
-        if (checkPin(next)) onOk();
-        else {
+        if (checkPin(next)) {
+          haptic('success');
+          onOk();
+        } else {
+          haptic('error');
           setErr('Wrong PIN. Try again.');
           setPin('');
         }
@@ -131,7 +137,7 @@ export function Keypad({ onPress }: { onPress: (d: string) => void }) {
         k === '' ? (
           <span key={i} />
         ) : (
-          <button type="button" key={i} onClick={() => onPress(k)} aria-label={k === '<' ? 'Delete' : k}>
+          <button type="button" key={i} onClick={() => (haptic(), onPress(k))} aria-label={k === '<' ? 'Delete' : k}>
             {k === '<' ? <Icon name="back" /> : k}
           </button>
         ),
