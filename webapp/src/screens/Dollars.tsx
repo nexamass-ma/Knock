@@ -1,3 +1,4 @@
+import { friendly } from '../lib/errors';
 // Dollar balance (USDT/USDC held for the customer), powered by Daya in production.
 // Screens follow the PR #8 flows: locked-rate quote preview, Daya's exact response
 // amount for bank-transfer buys, a countdown on every rate and transfer window, and
@@ -75,6 +76,7 @@ export function DollarsTab({ me }: { me: User }) {
     <div className="tab">
       <h1 className="tab-title">Dollars</h1>
       <section className="usd-card">
+        <i className="bal-glow" aria-hidden="true" />
         <span>Dollar balance</span>
         <div className="bal">{me.hideBalance ? '$ •••••' : usd(shown)}</div>
         <small>
@@ -237,7 +239,7 @@ export function BuyDollars({ me }: { me: User }) {
             const tx = buyDollars(q!);
             done('Dollars bought', `${usd(tx.usd ?? 0)} is in your dollar balance.`, tx.id);
           } catch (e) {
-            setErr((e as Error).message);
+            setErr(friendly(e));
           }
         }}
       />
@@ -312,7 +314,7 @@ export function SellDollars({ me, cashout }: { me: User; cashout?: boolean }) {
             if (tx.hold) done('Cash-out on hold', `${naira(q!.ngn)} is set aside while we run a quick security check. We'll let you know.`, tx.id);
             else done(cashout ? 'Cash-out sent' : 'Dollars sold', cashout ? `${naira(q!.ngn)} is on its way to ${bankName(bank)}.` : `${naira(tx.amount)} is in your Naira balance.`, tx.id);
           } catch (e) {
-            setErr((e as Error).message);
+            setErr(friendly(e));
           }
         };
         return cashout && q ? (
@@ -377,7 +379,7 @@ export function BuyByTransfer({ me, id }: { me: User; id?: string }) {
                 const n = createOnramp(ngn, asset);
                 replace('buyTransfer', { id: n.id });
               } catch (e) {
-                setErr((e as Error).message);
+                setErr(friendly(e));
               }
             }}
           >
@@ -452,7 +454,7 @@ export function BuyByTransfer({ me, id }: { me: User; id?: string }) {
                   simulateOnrampPayment(o.id, scenario);
                   toast('Transfer received');
                 } catch (e) {
-                  toast((e as Error).message);
+                  toast(friendly(e));
                 }
               }}
             >
@@ -609,7 +611,7 @@ export function Receive({ me }: { me: User }) {
                 toast(`${asset} deposit received. Processing…`);
                 setSim('');
               } catch (e) {
-                toast((e as Error).message);
+                toast(friendly(e));
               }
             }}
           >
@@ -652,7 +654,7 @@ export function Foreign({ me }: { me: User }) {
               try {
                 openForeignAccount(cur);
               } catch (e) {
-                setErr((e as Error).message);
+                setErr(friendly(e));
               }
             }}
           >
@@ -685,7 +687,7 @@ export function Foreign({ me }: { me: User }) {
                     toast(`${cur} payment received. Processing…`);
                     setSim('');
                   } catch (e) {
-                    toast((e as Error).message);
+                    toast(friendly(e));
                   }
                 }}
               >

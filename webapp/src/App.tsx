@@ -13,6 +13,7 @@ import { BuyByTransfer, BuyDollars, DollarsTab, Foreign, Receive, SellDollars } 
 import { Bill, BillsHub, Rates } from './screens/TradeFlows';
 import { Mark, toast, ToastHost } from './ui/kit';
 import { Icon } from './ui/Icon';
+import { friendly } from './lib/errors';
 
 type Tab = 'home' | 'dollars' | 'trade' | 'history' | 'me';
 
@@ -24,6 +25,16 @@ export function App() {
     const s = new URLSearchParams(window.location.search).get('start');
     return s === 'signup' || s === 'login' ? s : 'welcome';
   });
+
+  // Anything that slips through still reaches the customer as a friendly line, never a stack trace.
+  useEffect(() => {
+    const onErr = (e: PromiseRejectionEvent) => {
+      e.preventDefault();
+      toast(friendly(e.reason));
+    };
+    window.addEventListener('unhandledrejection', onErr);
+    return () => window.removeEventListener('unhandledrejection', onErr);
+  }, []);
 
   // Status bar blends into the app background instead of a flat green band.
   useEffect(() => {
@@ -44,11 +55,7 @@ export function App() {
   let body;
   if (!installed && !recovery) body = <InstallGate />;
   else if (session === 'loading')
-    body = (
-      <div className="splash">
-        <Mark size={56} />
-      </div>
-    );
+    body = <HomeSkeleton />;
   else if (recovery) body = <NewPassword />;
   else if (session === 'mfa') body = <MfaGate />;
   else if (!me) {
@@ -295,6 +302,45 @@ function HistoryScreen({ me }: { me: User }) {
       <main className="screen-body flush">
         <History me={me} />
       </main>
+    </div>
+  );
+}
+
+/** Shown while the account loads: the shape of Home, softly shimmering, instead of a blank splash. */
+function HomeSkeleton() {
+  return (
+    <div className="skel" aria-busy="true" aria-label="Loading your account">
+      <div className="skel-head">
+        <span className="shimmer" style={{ width: 90, height: 12 }} />
+        <span className="shimmer" style={{ width: 130, height: 20 }} />
+      </div>
+      <div className="skel-card">
+        <span className="shimmer dark" style={{ width: 140, height: 30, borderRadius: 999 }} />
+        <span className="shimmer dark" style={{ width: 200, height: 40, marginTop: 26 }} />
+        <div className="skel-row">
+          <span className="shimmer dark" style={{ flex: 1, height: 50, borderRadius: 999 }} />
+          <span className="shimmer dark" style={{ flex: 1, height: 50, borderRadius: 999 }} />
+        </div>
+      </div>
+      <div className="skel-grid">
+        {Array.from({ length: 8 }, (_, i) => (
+          <span key={i}>
+            <span className="shimmer" style={{ width: 52, height: 52, borderRadius: 18 }} />
+            <span className="shimmer" style={{ width: 44, height: 10 }} />
+          </span>
+        ))}
+      </div>
+      <div className="skel-list">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="skel-row">
+            <span className="shimmer" style={{ width: 42, height: 42, borderRadius: 14 }} />
+            <span style={{ flex: 1, display: 'grid', gap: 6 }}>
+              <span className="shimmer" style={{ width: '60%', height: 12 }} />
+              <span className="shimmer" style={{ width: '35%', height: 10 }} />
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

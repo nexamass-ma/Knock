@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { friendly } from '../lib/errors';
 import {
   bettingProviders,
   cableProviders,
@@ -27,7 +28,7 @@ function usePinAction() {
     try {
       fn();
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(friendly(e));
     }
   };
   return { open, setOpen, err, setErr, run };

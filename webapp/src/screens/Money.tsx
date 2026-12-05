@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { friendly } from '../lib/errors';
 import { banks, bankName, tierRules } from '../lib/catalog';
 import { goHome, push, replace, reset } from '../lib/nav';
 import { cancelHeld, explorerUrl, markNoticesRead, naira, resolveAccountName, simulateDeposit, Tx, User, verifyIdentity, withdraw } from '../lib/store';
@@ -44,7 +45,7 @@ export function Deposit({ me }: { me: User }) {
             simulateDeposit(parseAmount(amt));
             reset();
           } catch (e) {
-            toast((e as Error).message);
+            toast(friendly(e));
           }
         }}
       >
@@ -121,7 +122,7 @@ export function Withdraw({ me }: { me: User }) {
             if (tx.hold) done('Withdrawal on hold', `${naira(amount)} is set aside while we run a quick security check. We'll let you know.`, tx.id);
             else done('Withdrawal sent', `${naira(amount)} is on its way to ${bankName(bank)}.`, tx.id);
           } catch (e) {
-            setErr((e as Error).message);
+            setErr(friendly(e));
           }
         }}
       />
@@ -367,7 +368,7 @@ export function Verify({ me }: { me: User }) {
               await verifyIdentity(bvn, nin);
               done('You are verified', 'Tier 2 is on. Withdrawals, USD and EUR accounts and higher limits are unlocked.');
             } catch (e) {
-              setErr((e as Error).message);
+              setErr(friendly(e));
             }
           }}
         >

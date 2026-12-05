@@ -1,3 +1,4 @@
+import { friendly } from '../lib/errors';
 // Account security, sending money, and rewards.
 import { FormEvent, useEffect, useState } from 'react';
 import { banks, bankName, tierRules } from '../lib/catalog';
@@ -52,7 +53,7 @@ export function ForgotPassword({ back: goBack }: { back: () => void }) {
       await requestPasswordReset(email);
       setSent(true);
     } catch (x) {
-      setErr((x as Error).message);
+      setErr(friendly(x));
     } finally {
       setBusy(false);
     }
@@ -101,7 +102,7 @@ export function NewPassword() {
       toast('Password changed');
       history.replaceState(null, '', '/app');
     } catch (x) {
-      setErr((x as Error).message);
+      setErr(friendly(x));
     } finally {
       setBusy(false);
     }
@@ -141,7 +142,7 @@ export function ChangePassword() {
       toast('Password changed');
       back();
     } catch (x) {
-      setErr((x as Error).message);
+      setErr(friendly(x));
     } finally {
       setBusy(false);
     }
@@ -200,7 +201,7 @@ export function ChangePin() {
         back();
       } catch (x) {
         haptic('error');
-        setErr((x as Error).message);
+        setErr(friendly(x));
         setVals([]);
         setStep(0);
       }
@@ -256,7 +257,7 @@ export function SendMoney({ me, initial }: { me: User; initial?: { kind?: string
         if (live) setFound(r);
         if (live && !r) setErr('No Knock account has that phone or account number.');
       } catch (x) {
-        if (live) setErr((x as Error).message);
+        if (live) setErr(friendly(x));
       } finally {
         if (live) setLooking(false);
       }
@@ -310,7 +311,7 @@ export function SendMoney({ me, initial }: { me: User; initial?: { kind?: string
         done('Money sent', `${found!.name} has ${naira(amount)} in their Knock balance now.`, tx.id);
       }
     } catch (x) {
-      setErr((x as Error).message);
+      setErr(friendly(x));
     } finally {
       setBusy(false);
     }
@@ -476,6 +477,7 @@ export function Rewards({ me }: { me: User }) {
   return (
     <Screen title="Rewards">
       <section className="reward-card">
+        <i className="bal-glow" aria-hidden="true" />
         <span>Bonus balance</span>
         <div className="bal">{naira(total, 0)}</div>
         <small>Rewards are kept here as bonus credit. They are not withdrawable.</small>
@@ -584,7 +586,7 @@ export function Tier3({ me }: { me: User }) {
       submitTier3({ address, city, state, doc, file });
       done('Address sent for review', "We're checking your proof of address. Tier 3 usually turns on within a few minutes, and we'll let you know.");
     } catch (x) {
-      setErr((x as Error).message);
+      setErr(friendly(x));
     }
   };
   return (
