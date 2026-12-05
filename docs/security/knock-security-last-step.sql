@@ -78,3 +78,15 @@ create trigger knock_mfa_removed after delete on auth.mfa_factors
   for each row execute function knock_private.note_security_change();
 
 -- After Run, it should say "Success. No rows returned".
+
+-- Tidy-up: these functions already refuse signed-out callers; this removes the anon grant too.
+revoke execute on function public.add_withdrawal_address(text,text,text,text,text,text,text,text),
+  public.assess_withdrawal(text,numeric,numeric,jsonb), public.cancel_held(text),
+  public.device_ping(text), public.freeze_account(text), public.record_login(text,text,text,text),
+  public.remove_withdrawal_address(uuid), public.revoke_device(text), public.revoke_other_devices(),
+  public.set_whitelist_only(boolean), public.unfreeze_account() from anon, public;
+grant execute on function public.add_withdrawal_address(text,text,text,text,text,text,text,text),
+  public.assess_withdrawal(text,numeric,numeric,jsonb), public.cancel_held(text),
+  public.device_ping(text), public.freeze_account(text), public.record_login(text,text,text,text),
+  public.remove_withdrawal_address(uuid), public.revoke_device(text), public.revoke_other_devices(),
+  public.set_whitelist_only(boolean), public.unfreeze_account() to authenticated;
