@@ -5,7 +5,9 @@ import { sellRate, useRates } from '../lib/rates';
 import { push } from '../lib/nav';
 import { useCountUp } from '../lib/feel';
 import { naira, toggleHideBalance, Tx, usd, User } from '../lib/store';
-import { Avatar, copy, Empty, Mark } from '../ui/kit';
+import { Avatar, copy, Empty, Mark, toast, tone } from '../ui/kit';
+import { haptic } from '../lib/feel';
+import { toggleDev } from '../lib/dev';
 import { Icon } from '../ui/Icon';
 
 const greeting = () => {
@@ -46,6 +48,7 @@ export function Home({ me }: { me: User }) {
       </header>
 
       <section className="bal-card">
+        <i className="bal-glow" aria-hidden="true" />
         <div className="seg" role="tablist" aria-label="Balance">
           <button role="tab" aria-selected={!dollars} className={dollars ? '' : 'on'} onClick={() => setView('ngn')}>
             Naira
@@ -99,7 +102,7 @@ export function Home({ me }: { me: User }) {
         <div className="qa-grid">
           {actions.map(([icon, label, route, params]) => (
             <button key={label} className="qa" onClick={() => push(route, params)}>
-              <span className="qa-ic">
+              <span className={`qa-ic ${tone(icon)}`}>
                 <Icon name={icon} size={22} />
               </span>
               <span>{label}</span>
@@ -166,7 +169,7 @@ export function TxList({ txs, hide }: { txs: Tx[]; hide?: boolean }) {
     <div className="txlist">
       {txs.map((t) => (
         <button key={t.id} className="tx" onClick={() => push('tx', { id: t.id })}>
-          <span className={`tx-ic ${(t.usd ?? t.amount) >= 0 ? 'in' : 'out'}`}>
+          <span className={`tx-ic ${tone(txIcon[t.kind] ?? 'receipt')} ${(t.usd ?? t.amount) >= 0 ? 'in' : 'out'}`}>
             <Icon name={txIcon[t.kind] ?? 'receipt'} size={20} />
           </span>
           <span className="tx-main">
@@ -197,7 +200,7 @@ export function Trade() {
       <div className="list-card">
         {hubs.map(([i, t, s, r]) => (
           <button key={t} className="list-item" onClick={() => push(r)}>
-            <span className="li-ic">
+            <span className={`li-ic ${tone(i)}`}>
               <Icon name={i} />
             </span>
             <span className="li-main">
@@ -252,6 +255,7 @@ export function History({ me }: { me: User }) {
           <Icon name="download" size={16} /> Statement
         </button>
       </div>
+      <MonthStrip me={me} />
       <label className="search">
         <Icon name="search" size={18} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, reference or amount" type="search" />
@@ -288,12 +292,30 @@ export function Me({ me, onLogout }: { me: User; onLogout: () => void }) {
   return (
     <div className="tab">
       <h1 className="tab-title">Your profile</h1>
-      <div className="profile-row">
-        <Avatar name={me.name} size={60} />
-        <div className="li-main">
-          <span className="tier-badge">Tier {me.tier}</span>
-          <b>{me.name}</b>
-          <small>{me.email}</small>
+      <div className="profile-hero">
+        <i className="bal-glow" aria-hidden="true" />
+        <div className="profile-top">
+          <span className="avatar-ring">
+            <Avatar name={me.name} size={64} />
+          </span>
+          <div className="li-main">
+            <b>{me.name}</b>
+            <small>{me.email}</small>
+          </div>
+        </div>
+        <div className="profile-stats">
+          <button onClick={() => push('verify')}>
+            <small>Level</small>
+            <b>
+              Tier {me.tier} <Icon name="shield" size={14} />
+            </b>
+          </button>
+          <button onClick={() => copy(me.accountNumber, 'Account number copied')}>
+            <small>Account · 9PSB</small>
+            <b>
+              {me.accountNumber} <Icon name="copy" size={14} />
+            </b>
+          </button>
         </div>
       </div>
       {me.tier < 2 && (
@@ -315,7 +337,7 @@ export function Me({ me, onLogout }: { me: User; onLogout: () => void }) {
           ] as [string, string, string, string | null][]
         ).map(([i, t, v, r]) => (
           <button key={t} className={`list-item${r ? '' : ' static'}`} onClick={() => r && push(r)}>
-            <span className="li-ic">
+            <span className={`li-ic ${tone(i)}`}>
               <Icon name={i} size={20} />
             </span>
             <span className="li-main">
@@ -338,7 +360,7 @@ export function Me({ me, onLogout }: { me: User; onLogout: () => void }) {
           ] as const
         ).map(([i, l, r]) => (
           <button key={l} className="list-item" onClick={() => push(r)}>
-            <span className="li-ic">
+            <span className={`li-ic ${tone(i)}`}>
               <Icon name={i} size={20} />
             </span>
             <span className="li-main">
@@ -348,7 +370,7 @@ export function Me({ me, onLogout }: { me: User; onLogout: () => void }) {
           </button>
         ))}
         <button className="list-item danger" onClick={onLogout}>
-          <span className="li-ic">
+          <span className={`li-ic ${tone('logout')}`}>
             <Icon name="logout" size={20} />
           </span>
           <span className="li-main">
@@ -356,9 +378,64 @@ export function Me({ me, onLogout }: { me: User; onLogout: () => void }) {
           </span>
         </button>
       </div>
-      <p className="tiny center">
-        <Mark size={16} /> Knock web · sandbox, no real money moves
-      </p>
+      <DevTap />
+    </div>
+  );
+}
+
+/** Tap the version line five times to show or hide the sandbox tools. */
+function DevTap() {
+  const [n, setN] = useState(0);
+  const tap = () => {
+    const next = n + 1;
+    if (next >= 5) {
+      haptic('success');
+      toast(toggleDev() ? 'Developer tools on' : 'Developer tools off');
+      setN(0);
+    } else setN(next);
+  };
+  return (
+    <p className="tiny center ver" onClick={tap}>
+      <Mark size={16} /> Knock web · sandbox, no real money moves
+    </p>
+  );
+}
+
+/** This month at a glance: money in and out, in Naira and dollars. */
+function MonthStrip({ me }: { me: User }) {
+  const start = new Date();
+  start.setDate(1);
+  start.setHours(0, 0, 0, 0);
+  const month = me.txs.filter((t) => t.at >= start.getTime() && t.status !== 'failed');
+  const sum = (dir: 1 | -1) => {
+    let n = 0;
+    let d = 0;
+    for (const t of month) {
+      if (t.usd !== undefined) {
+        if (Math.sign(t.usd) === dir) d += Math.abs(t.usd);
+      } else if (Math.sign(t.amount) === dir) n += Math.abs(t.amount);
+    }
+    return [n, d] as const;
+  };
+  const tile = (label: string, dir: 1 | -1) => {
+    const [n, d] = sum(dir);
+    return (
+      <div className={`ms-tile ${dir > 0 ? 'ms-in' : 'ms-out'}`}>
+        <span>
+          <Icon name={dir > 0 ? 'arrowDownLeft' : 'arrowUpRight'} size={14} /> {label}
+        </span>
+        <b>{me.hideBalance ? '••••' : naira(n, 0)}</b>
+        {d > 0 && <small>{me.hideBalance ? '••' : `+ ${usd(d)}`}</small>}
+      </div>
+    );
+  };
+  return (
+    <div className="month-strip">
+      <small className="ms-title">{start.toLocaleDateString('en-NG', { month: 'long' })} so far</small>
+      <div className="ms-row">
+        {tile('Money in', 1)}
+        {tile('Money out', -1)}
+      </div>
     </div>
   );
 }

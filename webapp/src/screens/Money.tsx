@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { banks, bankName, tierRules } from '../lib/catalog';
 import { goHome, push, replace, reset } from '../lib/nav';
 import { markNoticesRead, naira, simulateDeposit, User, verifyIdentity, withdraw } from '../lib/store';
-import { Avatar, Banner, Button, copy, Empty, Field, fmtInput, parseAmount, PinSheet, Rows, Screen, toast } from '../ui/kit';
+import { Avatar, Banner, Button, Confetti, copy, Empty, Field, fmtInput, parseAmount, PinSheet, Rows, Screen, toast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { DepositSteps } from './Dollars';
 import { txAmount, txStatus } from './Tabs';
@@ -29,9 +29,9 @@ export function Deposit({ me }: { me: User }) {
           ]}
         />
       </div>
-      <Banner>
-        Sandbox: no real transfer can reach this account. Use the box below to pretend a transfer came in.
-      </Banner>
+      <div className="sandbox-box">
+      <b>Sandbox</b>
+      <span>No real transfer can reach this account yet. Pretend a transfer came in:</span>
       <Field label="Simulate an incoming transfer (₦)">
         <input inputMode="decimal" value={amt} onChange={(e) => setAmt(fmtInput(e.target.value))} placeholder="50,000" />
       </Field>
@@ -48,6 +48,7 @@ export function Deposit({ me }: { me: User }) {
       >
         Simulate transfer
       </Button>
+      </div>
     </Screen>
   );
 }
@@ -125,9 +126,12 @@ export function done(title: string, body: string, txId?: string) {
 export function Done({ params }: { params: Record<string, string> }) {
   return (
     <div className="done">
-      <span className="done-ic">
-        <Icon name="check" size={44} stroke={2.6} />
-      </span>
+      <div className="done-burst">
+        <Confetti />
+        <span className="done-ic">
+          <Icon name="check" size={44} stroke={2.6} />
+        </span>
+      </div>
       <h1>{params.title}</h1>
       <p>{params.body}</p>
       <div className="grow" />

@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import './lib/install';
+import './lib/dev';
 
 // A friend's invite link (?ref=CODE) is remembered until they sign up.
 try {

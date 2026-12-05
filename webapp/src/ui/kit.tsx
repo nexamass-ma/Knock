@@ -1,4 +1,5 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import React, { ReactNode, useEffect, useRef, useState } from 'react';
+import qrcode from 'qrcode-generator';
 import { haptic, useDragToClose } from '../lib/feel';
 import { back } from '../lib/nav';
 import { checkPin } from '../lib/store';
@@ -210,3 +211,64 @@ export const fmtInput = (s: string) => {
   const int = i ? Number(i).toLocaleString('en-NG') : '';
   return d !== undefined ? `${int || '0'}.${d.slice(0, 2)}` : int;
 };
+
+/** A colour family for each icon, so lists and shortcuts aren't a wall of grey. */
+const tones: Record<string, string> = {
+  dollar: 'green', bank: 'green', shield: 'green', ball: 'green', arrowDownLeft: 'green', plus: 'green',
+  send: 'blue', wifi: 'blue', user: 'blue', search: 'blue',
+  download: 'teal', trend: 'teal', bitcoin: 'teal',
+  globe: 'violet', tv: 'violet', help: 'violet', lock: 'violet',
+  phone: 'orange', arrowUpRight: 'orange', tag: 'orange',
+  bolt: 'amber', sparkle: 'amber', clock: 'amber', gift: 'amber',
+  receipt: 'pink', history: 'pink', download2: 'pink',
+  logout: 'red',
+};
+export const tone = (icon: string) => `t-${tones[icon] ?? 'grey'}`;
+
+/** Confetti burst for success moments. Pure CSS; hidden when the phone asks for less motion. */
+export function Confetti({ count = 26 }: { count?: number }) {
+  const colors = ['#C6F432', '#00B140', '#FF5000', '#2F80ED', '#9B51E0', '#F2C94C'];
+  return (
+    <div className="confetti" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => {
+        const angle = (i / count) * Math.PI * 2 + (i % 3) * 0.2;
+        const dist = 110 + ((i * 37) % 90);
+        const style = {
+          '--x': `${Math.cos(angle) * dist}px`,
+          '--y': `${Math.sin(angle) * dist - 40}px`,
+          '--r': `${(i * 53) % 360}deg`,
+          '--d': `${(i % 5) * 40}ms`,
+          background: colors[i % colors.length],
+          borderRadius: i % 3 === 0 ? '50%' : '2px',
+        } as React.CSSProperties;
+        return <i key={i} style={style} />;
+      })}
+    </div>
+  );
+}
+
+/** QR code drawn as SVG, so wallets can scan a receive address. */
+export function Qr({ text, size = 176 }: { text: string; size?: number }) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  return (
+    <svg className="qr" width={size} height={size} viewBox={`-2 -2 ${n + 4} ${n + 4}`} role="img" aria-label="QR code">
+      <rect x={-2} y={-2} width={n + 4} height={n + 4} fill="#fff" />
+      <path d={d} fill="#0B1410" shapeRendering="crispEdges" />
+    </svg>
+  );
+}
+
+/** Coin badge for USDT / USDC. */
+export function CoinBadge({ symbol, size = 22 }: { symbol: string; size?: number }) {
+  const c = symbol === 'USDC' ? ['#2775CA', '$'] : ['#26A17B', '₮'];
+  return (
+    <span className="coin-badge" style={{ width: size, height: size, background: c[0], fontSize: size * 0.58 }}>
+      {c[1]}
+    </span>
+  );
+}

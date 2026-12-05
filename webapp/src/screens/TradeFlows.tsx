@@ -120,7 +120,15 @@ export function Bill({ me, kind, preset }: { me: User; kind: BillKind; preset?: 
     <Screen title={billTitle[kind]} footer={<Button onClick={next}>Pay {amount ? naira(amount, 0) : ''}</Button>}>
       <Field label={kind === 'electricity' ? 'Distribution company' : 'Provider'}>
         {providers.length <= 4 ? (
-          <Chips options={providers.map((x) => x.id)} value={prov} onChange={(v) => (setProv(v), setPlan(''))} render={(v) => providers.find((x) => x.id === v)!.name} />
+          <Chips options={providers.map((x) => x.id)} value={prov} onChange={(v) => (setProv(v), setPlan(''))} render={(v) => {
+              const b = providers.find((x) => x.id === v)!;
+              return (
+                <span className="chip-brand">
+                  {b.color && <i style={{ background: b.color, color: b.id === 'mtn' ? '#111' : '#fff' }}>{b.name[0]}</i>}
+                  {b.name}
+                </span>
+              );
+            }} />
         ) : (
           <select value={prov} onChange={(e) => setProv(e.target.value)}>
             {providers.map((x) => (
@@ -158,6 +166,18 @@ export function Bill({ me, kind, preset }: { me: User; kind: BillKind; preset?: 
               ₦{v.toLocaleString()}
             </button>
           ))}
+        </div>
+      )}
+      {plan && (
+        <div className="pick-summary">
+          <small>You're buying</small>
+          <b>
+            {provider.name} {plan.name}
+            {plan.detail ? ` · ${plan.detail}` : ''}
+          </b>
+          <span>
+            for {target || 'this number'} · {naira(plan.price, 0)}
+          </span>
         </div>
       )}
       {p.err && <p className="form-err">{p.err}</p>}

@@ -28,7 +28,7 @@ import {
   usd,
   User,
 } from '../lib/store';
-import { Banner, Button, Chips, copy, Empty, Field, fmtInput, parseAmount, PinSheet, Rows, Screen, toast } from '../ui/kit';
+import { Banner, Button, Chips, CoinBadge, Qr, copy, Empty, Field, fmtInput, parseAmount, PinSheet, Rows, Screen, toast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { done } from './Money';
 import { TxList } from './Tabs';
@@ -516,7 +516,16 @@ export function Receive({ me }: { me: User }) {
   const latest = me.txs.find((t) => t.kind === 'usd_deposit');
   return (
     <Screen title="Receive USDT or USDC">
-      <Chips options={['USDT', 'USDC'] as ('USDT' | 'USDC')[]} value={asset} onChange={pick} />
+      <Chips
+        options={['USDT', 'USDC'] as ('USDT' | 'USDC')[]}
+        value={asset}
+        onChange={pick}
+        render={(a) => (
+          <span className="chip-coin">
+            <CoinBadge symbol={a} /> {a}
+          </span>
+        )}
+      />
       <Field label="Network">
         <select value={chain} onChange={(e) => setChain(e.target.value)}>
           {stableChains[asset].map((c) => (
@@ -524,8 +533,11 @@ export function Receive({ me }: { me: User }) {
           ))}
         </select>
       </Field>
-      <div className="addr-card">
-        <small>Your permanent {asset} address on {chain}</small>
+      <div className="addr-card addr-pop">
+        <small>
+          <CoinBadge symbol={asset} size={18} /> Your permanent {asset} address on {chain}
+        </small>
+        <Qr text={addr} />
         <code>{addr}</code>
         <Button kind="secondary" small onClick={() => copy(addr, 'Address copied')}>
           <Icon name="copy" size={16} /> Copy address

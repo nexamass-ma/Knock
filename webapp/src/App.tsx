@@ -24,6 +24,11 @@ export function App() {
     return s === 'signup' || s === 'login' ? s : 'welcome';
   });
 
+  // Status bar blends into the app background instead of a flat green band.
+  useEffect(() => {
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#f5f7f4');
+  }, []);
+
   // Settle sandbox items that finish over time (card review, crypto confirmations).
   useEffect(() => {
     tick();
