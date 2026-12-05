@@ -1,24 +1,49 @@
 // Entry point: webhook + customer API server and background worker.
-//   KNOCK_ENV, DATABASE_URL, SUPABASE_JWT_SECRET, TRUSTED_PROXIES,
-//   BREET_<ENV>_APP_ID / _APP_SECRET / _WEBHOOK_SECRET / _WITHDRAWAL_PIN
-// See docs/BREET_INTEGRATION.md. Nothing here is deployed.
+//   KNOCK_ENV, DATABASE_URL, SUPABASE_JWT_SECRET, TRUSTED_PROXIES
+//   KNOCK_CRYPTO_PROVIDER = daya (default) | breet
+//   Daya:  DAYA_<ENV>_API_KEY / _WEBHOOK_SECRET   (docs/DAYA_INTEGRATION.md)
+//   Breet: BREET_<ENV>_APP_ID / _APP_SECRET / _WEBHOOK_SECRET / _WITHDRAWAL_PIN (docs/BREET_INTEGRATION.md, retired)
+// Nothing here is deployed.
 import { createDb } from '../db.ts';
 import { BreetAdapter } from './breet/adapter.ts';
 import { loadBreetConfig } from './config.ts';
+import { DayaAdapter } from './daya/adapter.ts';
+import { loadDayaConfig } from './daya/config.ts';
+import { DayaCustomers, DayaOnramps, pgContactLookup } from './daya/onramp.ts';
 import { createCryptoHttp } from './http.ts';
 import { PgRateGate } from './ratelimit.ts';
 import { Reconciler } from './reconcile.ts';
 import { CryptoService } from './service.ts';
 import { pgApiLogger } from './apilog.ts';
+import type { CryptoProvider } from './provider.ts';
 
-const cfg = loadBreetConfig();
 const db = createDb(process.env.DATABASE_URL ?? '');
-const provider = new BreetAdapter(cfg, new PgRateGate(db, 'breet'), pgApiLogger(db));
+const which = process.env.KNOCK_CRYPTO_PROVIDER ?? 'daya';
+let provider: CryptoProvider;
+let fingerprint: string;
+let daya: DayaOnramps | undefined;
+if (which === 'daya') {
+  const cfg = loadDayaConfig();
+  const adapter = new DayaAdapter(cfg, new PgRateGate(db, 'daya', {}, cfg.requestsPerMinute), pgApiLogger(db));
+  const customers = new DayaCustomers(db, adapter, pgContactLookup(db));
+  adapter.useCustomers(customers.resolve);
+  daya = new DayaOnramps(db, adapter, customers);
+  provider = adapter;
+  fingerprint = cfg.keyFingerprint;
+} else if (which === 'breet') {
+  const cfg = loadBreetConfig();
+  provider = new BreetAdapter(cfg, new PgRateGate(db, 'breet'), pgApiLogger(db));
+  fingerprint = cfg.appIdFingerprint;
+} else {
+  throw new Error('KNOCK_CRYPTO_PROVIDER must be daya or breet');
+}
 const svc = new CryptoService({ db, provider });
-await svc.assertEnvironment(cfg.appIdFingerprint);
+if (daya) svc.onFundingAccount = daya.onFundingAccount;
+await svc.assertEnvironment(fingerprint);
 
 const server = createCryptoHttp({
   svc,
+  daya,
   jwtSecret: process.env.SUPABASE_JWT_SECRET ?? '',
   trustedProxies: (process.env.TRUSTED_PROXIES ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   // Transaction authorisation is enforced by Knock's auth service (device-bound

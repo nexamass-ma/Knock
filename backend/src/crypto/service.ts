@@ -47,6 +47,8 @@ export class CryptoService {
   readonly db: Db;
   readonly provider: CryptoProvider;
   private decrypt?: (enc: string) => string;
+  /** Handles provider resources that are not addresses (Daya NGN onramp accounts). */
+  onFundingAccount: ((id: string, status: string | null, raw: unknown) => Promise<string>) | null = null;
 
   constructor(d: CryptoServiceDeps) {
     this.db = d.db;
@@ -291,6 +293,8 @@ export class CryptoService {
       }
       case 'withdrawal':
         return this.applyWithdrawal(meta, event.withdrawal);
+      case 'funding_account':
+        return this.onFundingAccount ? this.onFundingAccount(event.id, event.status, event.raw) : `ignored funding account ${event.id}`;
       default:
         return `ignored unknown event ${event.type}`;
     }
@@ -308,6 +312,11 @@ export class CryptoService {
   private async applyDeposit(meta: { eventId: string; eventTime: string | null }, ev: ProviderDeposit): Promise<string> {
     // Provider verification before any state change.
     const v = await this.verifiedDeposit(ev.tradeId);
+    if (ev.subStatus === 'reversed' || v.subStatus === 'reversed') {
+      // The provider took back money it had settled. Never debit a customer
+      // automatically: the event fails for staff to handle in the ledger.
+      throw new Manual('deposit_reversed', `provider reversed deposit ${ev.tradeId}`);
+    }
     if ((DEPOSIT_ORDER[v.status] ?? 0) < (DEPOSIT_ORDER[ev.status] ?? 0)) {
       throw new Retry('provider_not_confirmed', `event says ${ev.status}, provider still ${v.status}`);
     }
