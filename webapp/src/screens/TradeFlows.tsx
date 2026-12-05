@@ -95,7 +95,7 @@ export function BillsHub() {
 }
 
 type BillKind = 'airtime' | 'data' | 'electricity' | 'cable' | 'betting';
-const billTitle: Record<BillKind, string> = { airtime: 'Buy airtime', data: 'Buy data', electricity: 'Electricity', cable: 'Cable TV', betting: 'Fund betting wallet' };
+const billTitle: Record<BillKind, string> = { airtime: 'Airtime', data: 'Data', electricity: 'Power', cable: 'Cable TV', betting: 'Betting' };
 
 export function Bill({ me, kind, preset }: { me: User; kind: BillKind; preset?: Record<string, string> }) {
   const providers = kind === 'airtime' || kind === 'data' ? networks : kind === 'electricity' ? discos : kind === 'cable' ? cableProviders : bettingProviders;

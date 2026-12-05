@@ -28,7 +28,7 @@ import {
   usd,
   User,
 } from '../lib/store';
-import { Banner, Button, Chips, CoinBadge, Qr, copy, Empty, Field, fmtInput, parseAmount, PinSheet, Rows, Screen, toast } from '../ui/kit';
+import { Banner, Button, Chips, CoinBadge, Qr, tone, copy, Empty, Field, fmtInput, parseAmount, PinSheet, Rows, Screen, toast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { done } from './Money';
 import { TxList } from './Tabs';
@@ -91,14 +91,14 @@ export function DollarsTab({ me }: { me: User }) {
       <div className="list-card">
         {(
           [
-            ['bank', 'Buy by bank transfer', 'Pay into a one-time account, get dollars', 'buyTransfer'],
-            ['download', 'Receive USDT or USDC', 'From any wallet or exchange', 'receive'],
-            ['globe', 'USD and EUR accounts', me.tier >= 2 ? 'Get paid from abroad' : 'For verified customers', 'foreign'],
-            ['arrowUpRight', 'Cash out to a bank', 'Sell dollars and send Naira to your bank', 'cashout'],
+            ['bank', 'Bank transfer', 'Pay into a one-time account, get dollars', 'buyTransfer'],
+            ['download', 'Receive', 'USDT or USDC from any wallet', 'receive'],
+            ['globe', 'USD & EUR', me.tier >= 2 ? 'Get paid from abroad' : 'For verified customers', 'foreign'],
+            ['arrowUpRight', 'Cash out', 'Sell and send Naira to your bank', 'cashout'],
           ] as const
         ).map(([i, t, s, r]) => (
           <button key={t} className="list-item" onClick={() => push(r)}>
-            <span className="li-ic">
+            <span className={`li-ic ${tone(i)}`}>
               <Icon name={i} />
             </span>
             <span className="li-main">
@@ -209,7 +209,7 @@ export function BuyDollars({ me }: { me: User }) {
     setPin(true);
   };
   return (
-    <Screen title="Buy dollars" footer={<Button onClick={next}>{q && !expired ? `Buy ${usd(q.usd)}` : 'Buy dollars'}</Button>}>
+    <Screen title="Buy" footer={<Button onClick={next}>{q && !expired ? `Buy ${usd(q.usd)}` : 'Buy'}</Button>}>
       <Field label="You pay (₦)" hint={`From your Naira balance: ${naira(me.balance)}`}>
         <input inputMode="decimal" value={amt} onChange={(e) => setAmt(fmtInput(e.target.value))} placeholder="50,000" autoFocus />
       </Field>
@@ -267,7 +267,7 @@ export function SellDollars({ me, cashout }: { me: User; cashout?: boolean }) {
       </Screen>
     );
   return (
-    <Screen title={cashout ? 'Cash out to a bank' : 'Sell dollars'} footer={<Button onClick={next}>{q && !expired ? `Sell for ${naira(q.ngn)}` : 'Sell dollars'}</Button>}>
+    <Screen title={cashout ? 'Cash out' : 'Sell'} footer={<Button onClick={next}>{q && !expired ? `Sell for ${naira(q.ngn)}` : 'Sell'}</Button>}>
       <Field label="You sell ($)" hint={`Dollar balance: ${usd(me.usd)}`}>
         <div className="prefix">
           <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ''))} placeholder="100.00" autoFocus />
@@ -515,7 +515,7 @@ export function Receive({ me }: { me: User }) {
   };
   const latest = me.txs.find((t) => t.kind === 'usd_deposit');
   return (
-    <Screen title="Receive USDT or USDC">
+    <Screen title="Receive">
       <Chips
         options={['USDT', 'USDC'] as ('USDT' | 'USDC')[]}
         value={asset}

@@ -17,7 +17,7 @@
   --r: 14px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 15px;
   line-height: 1.45;
   color: var(--ink);
@@ -4092,4 +4092,20 @@ html:not(.dev) .sandbox-box {
 }
 .chips.scroll .chip-on {
   box-shadow: none;
+}
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+/* Plus Jakarta Sans runs a little wide: tighten big numbers and titles */
+.bal,
+.tab-title,
+.ms-tile b,
+.plan b,
+.done h1 {
+  letter-spacing: -0.035em;
+}
+body {
+  font-weight: 460;
 }

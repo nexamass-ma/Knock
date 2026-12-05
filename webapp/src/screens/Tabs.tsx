@@ -16,14 +16,14 @@ const greeting = () => {
 };
 
 const actions: [string, string, string, Record<string, string>?][] = [
-  ['dollar', 'Buy dollars', 'buyDollars'],
-  ['send', 'Send money', 'send'],
-  ['download', 'Receive USDT', 'receive'],
-  ['globe', 'USD account', 'foreign'],
+  ['dollar', 'Buy', 'buyDollars'],
+  ['send', 'Send', 'send'],
+  ['download', 'Receive', 'receive'],
+  ['globe', 'USD acct', 'foreign'],
   ['phone', 'Airtime', 'bill', { kind: 'airtime' }],
   ['wifi', 'Data', 'bill', { kind: 'data' }],
-  ['bolt', 'Electricity', 'bill', { kind: 'electricity' }],
-  ['receipt', 'Pay bills', 'billsHub'],
+  ['bolt', 'Power', 'bill', { kind: 'electricity' }],
+  ['receipt', 'Bills', 'billsHub'],
 ];
 
 export function Home({ me }: { me: User }) {
@@ -188,11 +188,11 @@ export function TxList({ txs, hide }: { txs: Tx[]; hide?: boolean }) {
 
 export function Trade() {
   const hubs: [string, string, string, string][] = [
-    ['dollar', 'Buy dollars', 'Instant, at a locked rate', 'buyDollars'],
-    ['arrowUpRight', 'Sell dollars', 'Back to your Naira balance', 'sellDollars'],
-    ['download', 'Receive USDT or USDC', 'Keep it in dollars or get Naira', 'receive'],
-    ['receipt', 'Pay bills', 'Airtime, data, electricity, TV, betting', 'billsHub'],
-    ['trend', 'Current rates', 'Live dollar rates today', 'rates'],
+    ['dollar', 'Buy', 'Dollars, at a locked rate', 'buyDollars'],
+    ['arrowUpRight', 'Sell', 'Dollars back to Naira', 'sellDollars'],
+    ['download', 'Receive', 'USDT or USDC from any wallet', 'receive'],
+    ['receipt', 'Bills', 'Airtime, data, power, TV, betting', 'billsHub'],
+    ['trend', 'Rates', 'Live dollar rates today', 'rates'],
   ];
   return (
     <div className="tab">
