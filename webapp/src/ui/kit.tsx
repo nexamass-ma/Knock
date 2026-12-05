@@ -100,14 +100,18 @@ export function PinSheet({ open, onClose, onOk, title = 'Enter your PIN', summar
     setPin(next);
     if (next.length === 4) {
       setTimeout(async () => {
-        if (await checkPin(next)) {
-          haptic('success');
-          onOk();
-        } else {
-          haptic('error');
+        try {
+          if (await checkPin(next)) {
+            haptic('success');
+            onOk();
+            return;
+          }
           setErr('Wrong PIN. Try again.');
-          setPin('');
+        } catch (e) {
+          setErr((e as Error).message);
         }
+        haptic('error');
+        setPin('');
       }, 120);
     }
   };
@@ -117,6 +121,60 @@ export function PinSheet({ open, onClose, onOk, title = 'Enter your PIN', summar
       <PinDots value={pin} error={!!err} />
       <p className="pin-err">{err || ' '}</p>
       <Keypad onPress={press} />
+    </Sheet>
+  );
+}
+
+/**
+ * Withdrawal confirmation: shows exactly where the money goes and what it costs,
+ * then asks for the PIN. Nothing moves until the person confirms both.
+ */
+export function ReviewSheet({
+  open,
+  onClose,
+  onOk,
+  title = 'Check and confirm',
+  amount,
+  rows,
+  warning,
+  hold,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onOk: () => void;
+  title?: string;
+  amount: ReactNode;
+  rows: [string, ReactNode][];
+  warning?: ReactNode;
+  hold?: ReactNode;
+}) {
+  const [step, setStep] = useState<'review' | 'pin'>('review');
+  const [ticked, setTicked] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setStep('review');
+      setTicked(false);
+    }
+  }, [open]);
+  if (step === 'pin') return <PinSheet open={open} onClose={onClose} onOk={onOk} title="Enter your PIN to send" summary={<>Sending {amount}</>} />;
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      <div className="review">
+        <div className="review-amt">{amount}</div>
+        <Rows rows={rows} />
+        {warning && <Banner tone="warn">{warning}</Banner>}
+        {hold && <Banner>{hold}</Banner>}
+        <label className="review-tick">
+          <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
+          <span>I've checked the details. Payments to the wrong account may not be recoverable.</span>
+        </label>
+        <Button disabled={!ticked} onClick={() => (haptic(), setStep('pin'))}>
+          Confirm and enter PIN
+        </Button>
+        <Button kind="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
     </Sheet>
   );
 }
@@ -155,8 +213,11 @@ export function ToastHost() {
   const [msg, setMsg] = useState('');
   useEffect(() => {
     toastSet = setMsg;
+    const on = (e: Event) => setMsg((e as CustomEvent<string>).detail);
+    window.addEventListener('knock-toast', on);
     return () => {
       toastSet = null;
+      window.removeEventListener('knock-toast', on);
     };
   }, []);
   useEffect(() => {
@@ -217,7 +278,7 @@ const tones: Record<string, string> = {
   dollar: 'green', bank: 'green', shield: 'green', ball: 'green', arrowDownLeft: 'green', plus: 'green',
   send: 'blue', wifi: 'blue', user: 'blue', search: 'blue',
   download: 'teal', trend: 'teal', bitcoin: 'teal',
-  globe: 'violet', tv: 'violet', help: 'violet', lock: 'violet',
+  globe: 'violet', tv: 'violet', help: 'violet', lock: 'violet', key: 'violet', fingerprint: 'teal', devices: 'blue', snow: 'blue', pin: 'orange',
   phone: 'orange', arrowUpRight: 'orange', tag: 'orange',
   bolt: 'amber', sparkle: 'amber', clock: 'amber', gift: 'amber',
   receipt: 'pink', history: 'pink', download2: 'pink',

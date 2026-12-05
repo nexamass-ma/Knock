@@ -47,6 +47,13 @@ export function Home({ me }: { me: User }) {
         </button>
       </header>
 
+      {me.frozenAt && (
+        <button className="frozen-line" onClick={() => push('freeze')}>
+          <Icon name="snow" size={18} />
+          <span>Your account is frozen. Money can come in, nothing can leave.</span>
+          <b>Unfreeze</b>
+        </button>
+      )}
       <section className="bal-card">
         <i className="bal-glow" aria-hidden="true" />
         <div className="seg" role="tablist" aria-label="Balance">
@@ -136,6 +143,7 @@ const txIcon: Record<string, string> = {
   usd_buy: 'dollar',
   usd_sell: 'dollar',
   usd_cashout: 'arrowUpRight',
+  usd_send: 'send',
   usd_onramp: 'bank',
   usd_deposit: 'download',
   usd_receive: 'globe',
@@ -161,6 +169,8 @@ export function txAmount(t: Tx) {
 
 export function txStatus(t: Tx) {
   if (t.deposit) return depositLabel[t.deposit.state];
+  if (t.hold && t.status === 'pending') return 'On hold';
+  if (t.cancelled) return 'Cancelled';
   return t.status === 'pending' ? 'Pending' : t.status === 'failed' ? 'Failed' : 'Successful';
 }
 

@@ -1,7 +1,8 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { canPrompt, markOffered, platform, promptInstall, shouldOfferInstall } from '../lib/install';
 import { bg, photos } from '../lib/photos';
-import { logIn, mode, setPin, signUp } from '../lib/store';
+import { logIn, logInWithPasskey, mode, setPin, signUp } from '../lib/store';
+import { passkeysEnabled } from '../lib/security';
 import { Button, Field, Keypad, Mark, PinDots, Sheet, toast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
@@ -149,7 +150,22 @@ export function InstallSheet({ open, onClose }: { open: boolean; onClose: () => 
   );
 }
 
-export function LogIn({ back, toSignup, toForgot }: { back: () => void; toSignup: () => void; toForgot: () => void }) {
+export function LogIn({ back, toSignup, toForgot, toFreeze }: { back: () => void; toSignup: () => void; toForgot: () => void; toFreeze: () => void }) {
+  const [pk, setPk] = useState(false);
+  useEffect(() => {
+    void passkeysEnabled().then(setPk);
+  }, []);
+  const withPasskey = async () => {
+    setErr('');
+    setBusy(true);
+    try {
+      await logInWithPasskey();
+    } catch (x) {
+      setErr((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
@@ -187,12 +203,27 @@ export function LogIn({ back, toSignup, toForgot }: { back: () => void; toSignup
       <Button type="submit" disabled={busy}>
         {busy ? 'Logging in…' : 'Log In'}
       </Button>
+      {pk && (
+        <Button kind="secondary" onClick={withPasskey} disabled={busy}>
+          <span className="alt-login">
+            <Icon name="fingerprint" size={18} /> Log in with Face ID or fingerprint
+          </span>
+        </Button>
+      )}
       <p className="center muted">
         New to Knock?{' '}
         <a onClick={toSignup} role="button">
           Create an account
         </a>
       </p>
+      {mode === 'cloud' && (
+        <p className="center tiny">
+          Lost your phone?{' '}
+          <a onClick={toFreeze} role="button">
+            Freeze your account
+          </a>
+        </p>
+      )}
       <p className="center tiny">{mode === 'cloud' ? 'Your account works on any device. Money movement is still sandbox.' : 'Sandbox accounts live only in this browser.'}</p>
     </form>
   );

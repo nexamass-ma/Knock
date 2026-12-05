@@ -28,9 +28,11 @@ import {
   usd,
   User,
 } from '../lib/store';
-import { Banner, Button, Chips, CoinBadge, Qr, tone, copy, Empty, Field, fmtInput, parseAmount, PinSheet, Rows, Screen, toast } from '../ui/kit';
+import { Banner, Button, Chips, CoinBadge, Qr, tone, copy, Empty, Field, fmtInput, parseAmount, PinSheet, ReviewSheet, Rows, Screen, toast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { done } from './Money';
+import { assessWithdrawal } from '../lib/security';
+import { holdNote, useWithdrawalCheck } from './SecurityCenter';
 import { TxList } from './Tabs';
 
 const useNow = (ms = 1000) => {
@@ -95,6 +97,7 @@ export function DollarsTab({ me }: { me: User }) {
             ['download', 'Receive', 'USDT or USDC from any wallet', 'receive'],
             ['globe', 'USD & EUR', me.tier >= 2 ? 'Get paid from abroad' : 'For verified customers', 'foreign'],
             ['arrowUpRight', 'Cash out', 'Sell and send Naira to your bank', 'cashout'],
+            ['send', 'Send USDT / USDC', 'To a wallet you saved in Security', 'sendCrypto'],
           ] as const
         ).map(([i, t, s, r]) => (
           <button key={t} className="list-item" onClick={() => push(r)}>
@@ -251,12 +254,18 @@ export function SellDollars({ me, cashout }: { me: User; cashout?: boolean }) {
   const amount = Number(amt.replace(/[^\d.]/g, '')) || 0;
   const { q, left, expired, refresh } = useQuote('sell', amount);
   const verified = !!tierRules[me.tier]?.canWithdraw;
-  const next = () => {
+  const { assessment, checking, run } = useWithdrawalCheck();
+  const next = async () => {
     setErr('');
+    if (me.frozenAt) return setErr('Your account is frozen. Unfreeze it in Me > Security to send money.');
     if (!(amount >= 1)) return setErr('The minimum is $1.');
     if (amount > me.usd + 1e-9) return setErr(`Not enough dollars. You have ${usd(me.usd)}.`);
     if (cashout && !/^\d{10}$/.test(acct)) return setErr('Account numbers are 10 digits.');
     if (!q || expired) return setErr('Get a new rate first.');
+    if (cashout) {
+      const r = await run(() => assessWithdrawal('usd_cashout', 0, amount, { type: 'bank', bank, account: acct }, { frozen: !!me.frozenAt, whitelistOnly: !!me.whitelistOnly }));
+      if (r.action === 'block') return setErr(r.message ?? 'This cash-out is not allowed.');
+    }
     setPin(true);
   };
   if (cashout && !verified)
@@ -267,7 +276,7 @@ export function SellDollars({ me, cashout }: { me: User; cashout?: boolean }) {
       </Screen>
     );
   return (
-    <Screen title={cashout ? 'Cash out' : 'Sell'} footer={<Button onClick={next}>{q && !expired ? `Sell for ${naira(q.ngn)}` : 'Sell'}</Button>}>
+    <Screen title={cashout ? 'Cash out' : 'Sell'} footer={<Button onClick={next} disabled={checking}>{checking ? 'Checking…' : q && !expired ? `Sell for ${naira(q.ngn)}` : 'Sell'}</Button>}>
       <Field label="You sell ($)" hint={`Dollar balance: ${usd(me.usd)}`}>
         <div className="prefix">
           <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ''))} placeholder="100.00" autoFocus />
@@ -295,26 +304,48 @@ export function SellDollars({ me, cashout }: { me: User; cashout?: boolean }) {
       <QuoteBox side="sell" quote={q} left={left} expired={expired} refresh={refresh} to={cashout ? (acct.length === 10 ? `${bankName(bank)} · ${acct}` : bankName(bank)) : 'Your Naira balance'} />
       {err && <p className="form-err">{err}</p>}
       <p className="tiny">Sandbox. How sold dollars reach Naira in production is still being finalised with our partners.</p>
-      <PinSheet
-        open={pin}
-        onClose={() => setPin(false)}
-        summary={
-          q && (
-            <>
-              Sell <b>{usd(q.usd)}</b> for <b>{naira(q.ngn)}</b>
-            </>
-          )
-        }
-        onOk={() => {
+      {(() => {
+        const ok = () => {
           setPin(false);
           try {
-            const tx = sellDollars(q!, cashout ? { bank, account: acct } : undefined);
-            done(cashout ? 'Cash-out sent' : 'Dollars sold', cashout ? `${naira(q!.ngn)} is on its way to ${bankName(bank)}.` : `${naira(tx.amount)} is in your Naira balance.`, tx.id);
+            const tx = sellDollars(q!, cashout ? { bank, account: acct } : undefined, assessment ?? undefined);
+            if (tx.hold) done('Cash-out on hold', `${naira(q!.ngn)} is set aside while we run a quick security check. We'll let you know.`, tx.id);
+            else done(cashout ? 'Cash-out sent' : 'Dollars sold', cashout ? `${naira(q!.ngn)} is on its way to ${bankName(bank)}.` : `${naira(tx.amount)} is in your Naira balance.`, tx.id);
           } catch (e) {
             setErr((e as Error).message);
           }
-        }}
-      />
+        };
+        return cashout && q ? (
+          <ReviewSheet
+            open={pin}
+            onClose={() => setPin(false)}
+            amount={naira(q.ngn)}
+            rows={[
+              ['You sell', usd(q.usd)],
+              ['Rate', `${naira(q.rate)} per $1`],
+              ['To', `${me.name.toUpperCase()} (sandbox name check)`],
+              ['Bank', bankName(bank)],
+              ['Account number', acct],
+              ['Arrives', 'Usually within minutes'],
+            ]}
+            hold={holdNote(assessment)}
+            onOk={ok}
+          />
+        ) : (
+          <PinSheet
+            open={pin}
+            onClose={() => setPin(false)}
+            summary={
+              q && (
+                <>
+                  Sell <b>{usd(q.usd)}</b> for <b>{naira(q.ngn)}</b>
+                </>
+              )
+            }
+            onOk={ok}
+          />
+        );
+      })()}
     </Screen>
   );
 }

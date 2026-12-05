@@ -30,7 +30,9 @@ import {
   useRewards,
   User,
 } from '../lib/store';
-import { Avatar, Banner, Button, Chips, copy, Empty, Field, fmtInput, Keypad, Mark, parseAmount, PinDots, PinSheet, Screen, toast } from '../ui/kit';
+import { Avatar, Banner, Button, Chips, copy, Empty, Field, fmtInput, Keypad, Mark, parseAmount, PinDots, ReviewSheet, Screen, toast } from '../ui/kit';
+import { assessWithdrawal } from '../lib/security';
+import { holdNote, useWithdrawalCheck } from './SecurityCenter';
 import { Icon } from '../ui/Icon';
 import { done } from './Money';
 
@@ -125,33 +127,6 @@ export function NewPassword() {
 
 // ---------------------------------------------------------------------------
 // Security: change password and PIN
-
-export function Security() {
-  return (
-    <Screen title="Security">
-      <div className="list-card">
-        {(
-          [
-            ['shield', 'Change password', 'Used to log in on any device', 'changePassword'],
-            ['settings', 'Change PIN', 'Approves every payment and trade', 'changePin'],
-          ] as const
-        ).map(([i, t, s, r]) => (
-          <button key={t} className="list-item" onClick={() => push(r)}>
-            <span className="li-ic">
-              <Icon name={i} size={20} />
-            </span>
-            <span className="li-main">
-              <b>{t}</b>
-              <small>{s}</small>
-            </span>
-            <Icon name="chevron" size={18} />
-          </button>
-        ))}
-      </div>
-      <p className="tiny center">Forgot your PIN? Message support on WhatsApp and we'll help you reset it.</p>
-    </Screen>
-  );
-}
 
 export function ChangePassword() {
   const [cur, setCur] = useState('');
@@ -303,8 +278,11 @@ export function SendMoney({ me, initial }: { me: User; initial?: { kind?: string
     }
   };
 
-  const next = () => {
+  const { assessment, checking, run, reset: resetCheck } = useWithdrawalCheck();
+  const next = async () => {
     setErr('');
+    resetCheck();
+    if (me.frozenAt) return setErr('Your account is frozen. Unfreeze it in Me > Security to send money.');
     if (isBank) {
       if (!rule?.canWithdraw) return setErr('Sending to a bank opens at Tier 2. Verify your BVN and NIN first.');
       if (!/^\d{10}$/.test(acct)) return setErr('Account numbers are 10 digits.');
@@ -312,6 +290,10 @@ export function SendMoney({ me, initial }: { me: User; initial?: { kind?: string
     if (amount < 100) return setErr('The minimum is ₦100.');
     if (amount > me.balance) return setErr(`Not enough balance. You have ${naira(me.balance)}.`);
     if (amount > left) return setErr(`You can send ${naira(left)} more today on Tier ${me.tier}.`);
+    if (isBank) {
+      const r = await run(() => assessWithdrawal('withdrawal', amount, 0, { type: 'bank', bank, account: acct }, { frozen: !!me.frozenAt, whitelistOnly: !!me.whitelistOnly }));
+      if (r.action === 'block') return setErr(r.message ?? 'This payment is not allowed.');
+    }
     setPin(true);
   };
 
@@ -320,8 +302,9 @@ export function SendMoney({ me, initial }: { me: User; initial?: { kind?: string
     setBusy(true);
     try {
       if (isBank) {
-        const tx = sendToBank(bank, acct, amount, note, keep);
-        done('Money sent', `${naira(amount)} is on its way to ${bankNameResolved} at ${bankName(bank)}.`, tx.id);
+        const tx = sendToBank(bank, acct, amount, note, keep, assessment ?? undefined);
+        if (tx.hold) done('Payment on hold', `${naira(amount)} is set aside while we run a quick security check. We'll let you know.`, tx.id);
+        else done('Money sent', `${naira(amount)} is on its way to ${bankNameResolved} at ${bankName(bank)}.`, tx.id);
       } else {
         const tx = await sendToKnock(found!.account, found!.name, amount, note, keep);
         done('Money sent', `${found!.name} has ${naira(amount)} in their Knock balance now.`, tx.id);
@@ -337,8 +320,8 @@ export function SendMoney({ me, initial }: { me: User; initial?: { kind?: string
     <Screen
       title="Send money"
       footer={
-        <Button onClick={next} disabled={busy}>
-          {busy ? 'Sending…' : amount > 0 ? `Send ${naira(amount)}` : 'Continue'}
+        <Button onClick={next} disabled={busy || checking}>
+          {busy ? 'Sending…' : checking ? 'Checking…' : amount > 0 ? `Send ${naira(amount)}` : 'Continue'}
         </Button>
       }
     >
@@ -409,14 +392,29 @@ export function SendMoney({ me, initial }: { me: User; initial?: { kind?: string
       </label>
       {err && <p className="form-err">{err}</p>}
       {!isBank && <p className="tiny center">Knock to Knock is instant and free.</p>}
-      <PinSheet
+      <ReviewSheet
         open={pin}
         onClose={() => setPin(false)}
-        summary={
-          <>
-            Send <b>{naira(amount)}</b> to {isBank ? `${bankNameResolved} · ${bankName(bank)}` : found?.name}
-          </>
+        amount={naira(amount)}
+        rows={
+          isBank
+            ? [
+                ['To', `${bankNameResolved} (sandbox name check)`],
+                ['Bank', bankName(bank)],
+                ['Account number', acct],
+                ['Fee', naira(0)],
+                ...(note.trim() ? ([['Note', note.trim()]] as [string, string][]) : []),
+                ['Arrives', 'Usually within minutes'],
+              ]
+            : [
+                ['To', found?.name ?? ''],
+                ['Knock account', found?.account ?? ''],
+                ['Fee', 'Free'],
+                ...(note.trim() ? ([['Note', note.trim()]] as [string, string][]) : []),
+                ['Arrives', 'Instantly'],
+              ]
         }
+        hold={isBank ? holdNote(assessment) : undefined}
         onOk={send}
       />
     </Screen>
@@ -727,9 +725,15 @@ const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 // ---------------------------------------------------------------------------
 // Receipt as an image you can share on WhatsApp
 
-export async function shareReceiptImage(t: Tx, amountText: string, statusText: string) {
+export async function shareReceiptImage(t: Tx, amountText: string, statusText: string, download = false) {
   const W = 720;
-  const rows: [string, string][] = [...t.details, ['Date', new Date(t.at).toLocaleString('en-NG')], ['Reference', t.ref]];
+  const rows: [string, string][] = [
+    ...t.details,
+    ['Date', new Date(t.at).toLocaleString('en-NG')],
+    ['Reference', t.ref],
+    ['Transaction ID', t.id],
+    ...(t.onchain ? ([['Network', `${t.onchain.asset} on ${t.onchain.network}`], ['Tx hash', `${t.onchain.hash.slice(0, 14)}…${t.onchain.hash.slice(-10)}`]] as [string, string][]) : []),
+  ];
   const H = 380 + rows.length * 62 + 90;
   const c = document.createElement('canvas');
   c.width = W;
@@ -784,7 +788,7 @@ export async function shareReceiptImage(t: Tx, amountText: string, statusText: s
   const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), 'image/png'));
   const file = new File([blob], `knock-receipt-${t.ref}.png`, { type: 'image/png' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.canShare?.({ files: [file] })) {
+  if (!download && nav.canShare?.({ files: [file] })) {
     try {
       await nav.share({ files: [file], title: 'Knock receipt' });
       return;

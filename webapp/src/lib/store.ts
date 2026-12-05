@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { bankName, currencySymbols, eurUsd, tierRules } from './catalog';
 import { buyRate, sellRate } from './rates';
 import { sb } from './cloud';
+import { Assessment, cancelHeldRpc, cleanError, Dest, errorCode, freezeAccount, needsMfa, passkeySignIn, pingDevice, recordLogin, setWhitelistOnly, unfreezeAccount, verifyLoginCode, confirmPassword } from './security';
 
 export type TxStatus = 'pending' | 'completed' | 'failed';
 export type TxKind =
@@ -29,7 +30,8 @@ export type TxKind =
   | 'gift_send'
   | 'transfer_out'
   | 'transfer_in'
-  | 'reward';
+  | 'reward'
+  | 'usd_send';
 
 export type Tx = {
   id: string;
@@ -44,7 +46,29 @@ export type Tx = {
   crypto?: { symbol: string; units: number };
   usd?: number; // signed USD movement on the dollar balance
   deposit?: { state: DepositState; plan: [DepositState, number][]; credit: 'usd' | 'ngn' };
+  /** Where a withdrawal went; the server checks it against saved addresses. */
+  dest?: Dest;
+  /** Held by a security check: the money is reserved until staff release it or the person cancels. */
+  hold?: boolean;
+  holdRules?: string[];
+  cancelled?: boolean;
+  released?: boolean;
+  /** On-chain details for USDT/USDC deposits and sends. */
+  onchain?: OnChain;
 };
+
+export type OnChain = { asset: string; network: string; hash: string; from?: string; to?: string; required: number; sandbox: boolean };
+
+const explorers: Record<string, string> = { Tron: 'https://tronscan.org/#/transaction/', Ethereum: 'https://etherscan.io/tx/', Base: 'https://basescan.org/tx/' };
+/** A link to the block explorer, only for real (non-sandbox) hashes. */
+export const explorerUrl = (c: OnChain) => (c.sandbox ? null : (explorers[c.network] ?? '') + c.hash || null);
+const confirmationsNeeded: Record<string, number> = { Tron: 20, Ethereum: 12, Base: 10 };
+function fakeHash(chain: string) {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return chain === 'Tron' ? hex : '0x' + hex;
+}
 
 export type DepositState = 'RECEIVED' | 'PROCESSING' | 'REQUIRES_REVIEW' | 'COMPLETED' | 'FAILED';
 
@@ -73,6 +97,12 @@ export type User = {
   alerts?: RateAlert[];
   disputes?: Dispute[];
   kyc3?: { address: string; city: string; state: string; doc: string; status: 'review' | 'approved'; at: number };
+  /** Set by the server when the person freezes their account. */
+  frozenAt?: number | null;
+  /** Bank withdrawals only to saved accounts. */
+  whitelistOnly?: boolean;
+  pinFails?: number;
+  pinLockedUntil?: number;
 };
 
 export type Beneficiary = { id: string; kind: 'knock' | 'bank'; name: string; account: string; bank?: string };
@@ -118,7 +148,7 @@ function load(): DB {
 let db: DB = mode === 'local' ? load() : { users: {}, session: null };
 let cur: User | null = null; // cloud mode: the signed-in person
 let uid: string | null = null;
-export type SessionState = 'loading' | 'out' | 'in';
+export type SessionState = 'loading' | 'out' | 'mfa' | 'in';
 let recovering = false;
 let session: SessionState = mode === 'cloud' ? 'loading' : 'in';
 const listeners = new Set<() => void>();
@@ -199,7 +229,23 @@ async function save() {
     const { error } = await sb!.from('wallets').update({ state, writer: clientId }).eq('user_id', uid!);
     saveState = error ? 'error' : 'idle';
     emit();
-    if (error) scheduleSave(4000);
+    if (error) {
+      const code = errorCode(error.message);
+      if (code === 'signed_out') return forcedOut('This device was signed out from another device.');
+      if (code === 'mfa') {
+        session = 'mfa';
+        emit();
+        return;
+      }
+      if (code) {
+        // The server refused the change (frozen account, unsaved address...): show it and reload the true wallet.
+        say(cleanError(error.message));
+        saveState = 'idle';
+        if (uid && cur) void openSession(uid, cur.email).catch(() => undefined);
+        return;
+      }
+      scheduleSave(4000);
+    }
   })();
   await saving;
   saving = null;
@@ -209,6 +255,41 @@ window.addEventListener('beforeunload', () => {
 });
 
 let channel: ReturnType<NonNullable<typeof sb>['channel']> | null = null;
+
+/** Shows a short message in the app (the toast host listens for this event). */
+export function say(msg: string) {
+  window.dispatchEvent(new CustomEvent('knock-toast', { detail: msg }));
+}
+
+let signedOutReason = '';
+export const takeSignedOutReason = () => {
+  const r = signedOutReason;
+  signedOutReason = '';
+  return r;
+};
+function forcedOut(reason: string) {
+  signedOutReason = reason;
+  clearTimeout(saveTimer);
+  void sb?.auth.signOut({ scope: 'local' });
+  closeSession();
+  say(reason);
+}
+
+// Every minute (and when the app comes back to the front) ask the server whether
+// this device was signed out from another device.
+let pingTimer: number | undefined;
+function startPing() {
+  clearInterval(pingTimer);
+  const ping = async () => {
+    if (session !== 'in') return;
+    if (await pingDevice()) forcedOut('This device was signed out from another device.');
+  };
+  pingTimer = window.setInterval(ping, 60_000);
+  void ping();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && session === 'in' && sb) void pingDevice().then((r) => r && forcedOut('This device was signed out from another device.'));
+});
 
 async function openSession(userId: string, email: string) {
   if (!sb) return;
@@ -234,6 +315,7 @@ async function openSession(userId: string, email: string) {
   cur = u;
   session = 'in';
   emit();
+  startPing();
   if (fresh) await save();
   void loadRewards();
 
@@ -256,6 +338,7 @@ async function openSession(userId: string, email: string) {
 }
 
 function closeSession() {
+  clearInterval(pingTimer);
   channel?.unsubscribe();
   channel = null;
   cur = null;
@@ -269,6 +352,11 @@ if (sb) {
     const s = data.session;
     if (!s) return closeSession();
     try {
+      if (await needsMfa()) {
+        pendingMfa = { id: s.user.id, email: s.user.email ?? '' };
+        session = 'mfa';
+        return emit();
+      }
       await openSession(s.user.id, s.user.email ?? '');
     } catch {
       closeSession();
@@ -282,7 +370,7 @@ if (sb) {
       return;
     }
     if (ev === 'SIGNED_OUT') closeSession();
-    else if (ev === 'TOKEN_REFRESHED' && s && !cur) void openSession(s.user.id, s.user.email ?? '').catch(() => undefined);
+    else if (ev === 'TOKEN_REFRESHED' && s && !cur && session !== 'mfa') void openSession(s.user.id, s.user.email ?? '').catch(() => undefined);
   });
 }
 
@@ -376,13 +464,127 @@ export async function logIn(emailRaw: string, password: string) {
   if (sb) {
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error || !data.user) throw new Error(/invalid|credentials/i.test(error?.message ?? '') ? 'Email or password is not correct.' : 'Could not log in. Check your connection and try again.');
-    await openSession(data.user.id, data.user.email ?? email);
+    await recordLogin('password');
+    await afterFirstFactor(data.user.id, data.user.email ?? email);
     return;
   }
   const u = db.users[email];
   if (!u || u.passwordHash !== (await hash(password))) throw new Error('Email or password is not correct.');
   db.session = email;
   commit();
+}
+
+// Two-step login: after the password or passkey, the authenticator code if the person turned it on.
+let pendingMfa: { id: string; email: string } | null = null;
+async function afterFirstFactor(id: string, email: string) {
+  if (await needsMfa()) {
+    pendingMfa = { id, email };
+    session = 'mfa';
+    emit();
+    return;
+  }
+  await openSession(id, email);
+}
+
+export async function completeMfa(code: string) {
+  await verifyLoginCode(code);
+  const p = pendingMfa ?? (cur && uid ? { id: uid, email: cur.email } : null);
+  if (!p) throw new Error('Log in again.');
+  pendingMfa = null;
+  await openSession(p.id, p.email);
+}
+
+export async function logInWithPasskey() {
+  const user = await passkeySignIn();
+  await recordLogin('passkey');
+  await afterFirstFactor(user.id, user.email ?? '');
+}
+
+/** "Lost your phone?": signs in, freezes the account, signs out every device. Works without the app's PIN. */
+export async function emergencyFreeze(emailRaw: string, password: string) {
+  if (!sb) throw new Error('This needs the online version of Knock.');
+  const email = emailRaw.trim().toLowerCase();
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(/invalid|credentials/i.test(error.message) ? 'Email or password is not correct.' : 'Could not reach Knock. Check your connection and try again.');
+  try {
+    await recordLogin('password');
+    await freezeAccount('Frozen from the login screen');
+  } finally {
+    await sb.auth.signOut({ scope: 'global' });
+    closeSession();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Account freeze
+
+export async function freeze(reason = '') {
+  if (sb) {
+    clearTimeout(saveTimer);
+    await save();
+    await freezeAccount(reason);
+    return;
+  }
+  mutate((u) => {
+    u.frozenAt = Date.now();
+    notify(u, 'Your account is frozen', 'Nothing can leave your account. Money can still come in.');
+  });
+}
+
+/** Unfreezing needs the password again (and the authenticator code when two-step login is on). */
+export async function unfreeze(password: string, totp?: string) {
+  const u = me();
+  if (sb) {
+    await confirmPassword(u.email, password);
+    if (await needsMfa()) {
+      if (!totp) throw new Error('NEED_TOTP');
+      await verifyLoginCode(totp);
+    }
+    await recordLogin('password');
+    await unfreezeAccount();
+    return;
+  }
+  if (u.passwordHash !== (await hash(password))) throw new Error('Your password is not correct.');
+  mutate((x) => {
+    x.frozenAt = null;
+    notify(x, 'Your account is unfrozen', 'You can send and withdraw again.');
+  });
+}
+
+export async function setSavedOnly(on: boolean, password?: string) {
+  const u = me();
+  if (sb) {
+    if (!on) {
+      if (!password) throw new Error('Enter your password.');
+      await confirmPassword(u.email, password);
+      await recordLogin('password');
+    }
+    await setWhitelistOnly(on);
+    return;
+  }
+  if (!on && u.passwordHash !== (await hash(password ?? ''))) throw new Error('Your password is not correct.');
+  mutate((x) => (x.whitelistOnly = on));
+}
+
+/** Cancels a withdrawal held by a security check; the money comes back. */
+export async function cancelHeld(txId: string) {
+  if (sb && uid) {
+    clearTimeout(saveTimer);
+    await save();
+    const st = await cancelHeldRpc(txId);
+    const u = me();
+    cur = normalize({ ...(st as User), name: u.name, phone: u.phone, email: u.email, referralCode: u.referralCode, passwordHash: '' });
+    emit();
+    return;
+  }
+  mutate((u) => {
+    u.txs = u.txs.map((t) => {
+      if (t.id !== txId || !t.hold || t.status !== 'pending') return t;
+      u.balance = round2(u.balance - t.amount);
+      if (t.usd && t.usd < 0) u.usd = round2(u.usd - t.usd);
+      return { ...t, status: 'failed', hold: false, cancelled: true };
+    });
+  });
 }
 
 export function logOut() {
@@ -404,11 +606,36 @@ export async function setPin(pin: string) {
   mutate((u) => (u.pin = h));
 }
 
-/** The PIN is stored only as a salted hash. */
+const PIN_TRIES = 5;
+const PIN_LOCK_MIN = 30;
+
+/** Minutes left on a PIN lock (after 5 wrong tries), or 0. */
+export function pinLockedFor(u: User | null = current()) {
+  const until = u?.pinLockedUntil ?? 0;
+  return until > Date.now() ? Math.ceil((until - Date.now()) / 60_000) : 0;
+}
+
+/** The PIN is stored only as a salted hash. Five wrong tries lock it for 30 minutes. */
 export async function checkPin(pin: string) {
-  const stored = me().pin;
+  const u = me();
+  const stored = u.pin;
   if (!stored) return false;
-  return stored.startsWith('h:') ? stored === (await pinKey(pin)) : stored === pin;
+  if (pinLockedFor(u)) throw new Error(`Too many wrong PINs. Try again in ${pinLockedFor(u)} min.`);
+  const ok = stored.startsWith('h:') ? stored === (await pinKey(pin)) : stored === pin;
+  if (ok) {
+    if (u.pinFails) mutate((x) => (x.pinFails = 0));
+    return true;
+  }
+  const fails = (u.pinFails ?? 0) + 1;
+  mutate((x) => {
+    x.pinFails = fails >= PIN_TRIES ? 0 : fails;
+    if (fails >= PIN_TRIES) {
+      x.pinLockedUntil = Date.now() + PIN_LOCK_MIN * 60_000;
+      notify(x, 'PIN locked for 30 minutes', 'Someone entered the wrong PIN 5 times. If it was not you, freeze your account in Me > Security.');
+    }
+  });
+  if (fails >= PIN_TRIES) throw new Error(`Too many wrong PINs. Your PIN is locked for ${PIN_LOCK_MIN} minutes.`);
+  return false;
 }
 
 export function toggleHideBalance() {
@@ -442,11 +669,12 @@ function notify(u: User, title: string, body: string, read = false) {
 function addTx(u: User, tx: Omit<Tx, 'id' | 'ref' | 'at'>): Tx {
   const t: Tx = { ...tx, id: rid('tx'), ref: ref(), at: Date.now() };
   u.txs = [t, ...u.txs];
-  if (t.status === 'completed') u.balance = round2(u.balance + t.amount);
+  if (t.status === 'completed' || t.hold) u.balance = round2(u.balance + t.amount);
   return t;
 }
 
 function debit(u: User, amount: number) {
+  if (u.frozenAt) throw new Error('Your account is frozen. Unfreeze it in Me > Security to send money.');
   if (amount <= 0) throw new Error('Enter an amount above zero.');
   if (u.balance < amount) throw new Error(`Not enough balance. You have ${naira(u.balance)}.`);
   checkLimit(u, amount);
@@ -501,10 +729,10 @@ export function tick() {
             next.usd = undefined;
             next.details = [...t.details, ['Naira credited', naira(ngn)]];
             x.balance = round2(x.balance + ngn);
-            notify(x, t.title, `${naira(ngn)} is in your Naira balance.`);
+            notify(x, t.title, `${naira(ngn)} is in your Naira balance.${t.onchain ? ` Tx ${t.onchain.hash.slice(0, 10)}…${t.onchain.hash.slice(-6)} on ${t.onchain.network}.` : ''}`);
           } else {
             x.usd = round2(x.usd + (t.usd ?? 0));
-            notify(x, t.title, `${usd(t.usd ?? 0)} is in your dollar balance.`);
+            notify(x, t.title, `${usd(t.usd ?? 0)} is in your dollar balance.${t.onchain ? ` Tx ${t.onchain.hash.slice(0, 10)}…${t.onchain.hash.slice(-6)}, ${t.onchain.required} confirmations on ${t.onchain.network}.` : ''}`);
           }
         } else if (state === 'FAILED') {
           next.status = 'failed';
@@ -544,16 +772,24 @@ export function simulateDeposit(amount: number) {
   });
 }
 
-export function withdraw(bank: string, account: string, amount: number) {
+/** Status fields for a withdrawal, given the server's risk check. */
+function checked(a?: Assessment): { status: TxStatus; hold?: boolean; holdRules?: string[] } {
+  if (a?.action === 'block') throw new Error(a.message ?? 'This payment is not allowed.');
+  return a?.action === 'hold' ? { status: 'pending', hold: true, holdRules: a.rules } : { status: 'completed' };
+}
+
+export function withdraw(bank: string, account: string, amount: number, a?: Assessment) {
+  let tx!: Tx;
   mutate((u) => {
     if (!tierRules[u.tier]?.canWithdraw) throw new Error('Verify your BVN and NIN (Tier 2) to withdraw.');
     if (!/^\d{10}$/.test(account)) throw new Error('Account numbers are 10 digits.');
     debit(u, amount);
-    addTx(u, {
+    tx = addTx(u, {
       kind: 'withdrawal',
       title: `To ${bankName(bank)}`,
       amount: -amount,
-      status: 'completed',
+      ...checked(a),
+      dest: { type: 'bank', bank, account },
       details: [
         ['Bank', bankName(bank)],
         ['Account', account],
@@ -562,6 +798,7 @@ export function withdraw(bank: string, account: string, amount: number) {
       ],
     });
   });
+  return tx;
 }
 
 // ---------------------------------------------------------------------------
@@ -623,11 +860,12 @@ export function buyDollars(q: Quote) {
 /** Where sell proceeds go. Change here once the payout decision is made. */
 export const SELL_PAYOUT: 'naira_balance' | 'bank' = 'naira_balance';
 
-export function sellDollars(q: Quote, to?: { bank: string; account: string }) {
+export function sellDollars(q: Quote, to?: { bank: string; account: string }, a?: Assessment) {
   checkQuote(q);
   if (q.usd < 1) throw new Error('The minimum is $1.');
   let tx!: Tx;
   mutate((u) => {
+    if (u.frozenAt) throw new Error('Your account is frozen. Unfreeze it in Me > Security to send money.');
     if (u.usd + 1e-9 < q.usd) throw new Error(`Not enough dollars. You have ${usd(u.usd)}.`);
     if (to) {
       if (!tierRules[u.tier]?.canWithdraw) throw new Error('Verify your BVN and NIN (Tier 2) to cash out to a bank.');
@@ -639,7 +877,7 @@ export function sellDollars(q: Quote, to?: { bank: string; account: string }) {
       title: to ? `Cash out to ${bankName(to.bank)}` : 'Sold dollars',
       amount: to ? 0 : q.ngn,
       usd: -q.usd,
-      status: 'completed',
+      ...(to ? { ...checked(a), dest: { type: 'bank' as const, bank: to.bank, account: to.account } } : { status: 'completed' as const }),
       details: [
         ['You sold', usd(q.usd)],
         [to ? 'Sent to bank' : 'You got', naira(q.ngn)],
@@ -756,8 +994,10 @@ export function simulateStableDeposit(asset: 'USDT' | 'USDC', chain: string, amo
   if (!(amount >= 1)) throw new Error('Send at least $1.');
   mutate((u) => {
     const toNaira = u.autoNaira;
+    const onchain: OnChain = { asset, network: chain, hash: fakeHash(chain), from: chain === 'Tron' ? 'T' + fakeHash('Tron').slice(0, 33) : '0x' + fakeHash('Tron').slice(0, 40), to: receiveAddress(asset, chain), required: confirmationsNeeded[chain] ?? 12, sandbox: true };
     addTx(u, {
       kind: 'usd_deposit',
+      onchain,
       title: `${asset} received${toNaira ? ' as Naira' : ''}`,
       amount: 0,
       usd: amount,
@@ -770,6 +1010,42 @@ export function simulateStableDeposit(asset: 'USDT' | 'USDC', chain: string, amo
       ],
     });
   });
+}
+
+// --- Send USDT / USDC to a saved (whitelisted) address -----------------------
+
+/** Network fee per send. Sandbox estimate until Daya confirms its transfer fees. */
+export const sendFeeUsd: Record<string, number> = { Tron: 1, Ethereum: 3, Base: 0.5 };
+
+export function sendStable(p: { asset: 'USDT' | 'USDC'; chain: string; address: string; label: string; amount: number }, a?: Assessment) {
+  const fee = sendFeeUsd[p.chain] ?? 1;
+  if (!(p.amount >= 5)) throw new Error('The minimum send is $5.');
+  let tx!: Tx;
+  mutate((u) => {
+    if (u.frozenAt) throw new Error('Your account is frozen. Unfreeze it in Me > Security to send money.');
+    if (!tierRules[u.tier]?.canWithdraw) throw new Error('Verify your BVN and NIN (Tier 2) to send crypto out.');
+    const total = round2(p.amount + fee);
+    if (u.usd + 1e-9 < total) throw new Error(`Not enough dollars. You need ${usd(total)} including the ${usd(fee)} network fee.`);
+    const st = checked(a);
+    u.usd = round2(u.usd - total);
+    tx = addTx(u, {
+      kind: 'usd_send',
+      title: `Sent ${p.asset} to ${p.label || p.address.slice(0, 8) + '…'}`,
+      amount: 0,
+      usd: -total,
+      ...st,
+      dest: { type: 'crypto', asset: p.asset, chain: p.chain, address: p.address },
+      onchain: { asset: p.asset, network: p.chain, hash: fakeHash(p.chain), to: p.address, required: confirmationsNeeded[p.chain] ?? 12, sandbox: true },
+      details: [
+        ['Sent', `${usd(p.amount)} ${p.asset}`],
+        ['Network', p.chain],
+        ['To address', p.address],
+        ['Network fee', usd(fee)],
+        ['Total', usd(total)],
+      ],
+    });
+  });
+  return tx;
 }
 
 // --- USD and EUR receiving accounts (verified users) ------------------------
@@ -915,6 +1191,7 @@ export async function findKnockUser(q: string): Promise<{ name: string; account:
 
 export async function sendToKnock(account: string, name: string, amount: number, note: string, save?: boolean) {
   const u = me();
+  if (u.frozenAt) throw new Error('Your account is frozen. Unfreeze it in Me > Security to send money.');
   if (amount < 100) throw new Error('The minimum is ₦100.');
   if (amount > u.balance) throw new Error(`Not enough balance. You have ${naira(u.balance)}.`);
   checkLimit(u, amount);
@@ -922,7 +1199,7 @@ export async function sendToKnock(account: string, name: string, amount: number,
     clearTimeout(saveTimer);
     await save_();
     const { data, error } = await sb.rpc('send_to_knock', { to_account: account, amount, note });
-    if (error) throw new Error(error.message || 'Could not send. Try again.');
+    if (error) throw new Error(cleanError(error.message, 'Could not send. Try again.'));
     cur = normalize({ ...(data as User), name: u.name, phone: u.phone, email: u.email, referralCode: u.referralCode, passwordHash: '' });
     emit();
   } else {
@@ -968,7 +1245,7 @@ export function resolveAccountName(bank: string, account: string) {
   return `${first[h % 10]} ${last[(h >> 4) % 10]}`;
 }
 
-export function sendToBank(bank: string, account: string, amount: number, note: string, save?: boolean) {
+export function sendToBank(bank: string, account: string, amount: number, note: string, save?: boolean, a?: Assessment) {
   const name = resolveAccountName(bank, account);
   let tx!: Tx;
   mutate((u) => {
@@ -979,7 +1256,8 @@ export function sendToBank(bank: string, account: string, amount: number, note: 
       kind: 'withdrawal',
       title: `To ${name} · ${bankName(bank)}`,
       amount: -amount,
-      status: 'completed',
+      ...checked(a),
+      dest: { type: 'bank', bank, account },
       details: [['Bank', bankName(bank)], ['Account', account], ['Account name', name + ' (sandbox)'], ['Fee', naira(0)], ...(note.trim() ? ([['Note', note.trim()]] as [string, string][]) : [])],
     });
   });

@@ -56,3 +56,14 @@ Vercel project with root directory `webapp` (config in `vercel.json`).
 
 Swap the functions in `src/lib/store.ts` for calls to the Supabase backend in
 `backend/` (same operation names). The dollar functions list the PR #8 endpoint each one maps to.
+
+## Security features (2026-12-05)
+Me > Security: two-step login (authenticator app, Supabase MFA), Face ID / fingerprint (Supabase
+passkeys, shown once enabled in the dashboard), signed-in devices and login history, saved
+withdrawal addresses with a 24 hour wait and a "saved only" switch, account freeze (also from the
+login screen), PIN lock after 5 wrong tries. Every withdrawal has a review step, then the PIN.
+Risky withdrawals are held by rules in the database (`knock_private.risk_assess`); the customer can
+cancel a hold, staff release it with `knock_private.staff_release_hold`. Receipts show the
+transaction ID and, for crypto, network, hash and confirmations, and can be downloaded.
+SQL: `supabase/migrations/20261205140000_knock_security.sql`; pending step in
+`docs/security/knock-security-last-step.sql`. Later stage: `docs/security/PROOF_OF_RESERVES.md`.

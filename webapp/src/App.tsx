@@ -3,7 +3,8 @@ import { back, reset, Route, useHomeTick, useStack } from './lib/nav';
 import { refreshRates } from './lib/rates';
 import { haptic, useEdgeSwipeBack, usePullToRefresh } from './lib/feel';
 import { logOut, mode, tick, useMe, useRecovery, useSession, User } from './lib/store';
-import { ChangePassword, ChangePin, ForgotPassword, NewPassword, Recipients, Rewards, Security, SendMoney, Statement, Tier3 } from './screens/More';
+import { ChangePassword, ChangePin, ForgotPassword, NewPassword, Recipients, Rewards, SendMoney, Statement, Tier3 } from './screens/More';
+import { AddAddress, Addresses, Devices, EmergencyFreeze, Freeze, MfaGate, Passkeys, Security, SendCrypto, TwoFactor } from './screens/SecurityCenter';
 import { CreatePin, InstallGate, LogIn, SignUp, Welcome } from './screens/Auth';
 import { isStandalone } from './lib/install';
 import { Deposit, Done, Notifications, Profile, Support, TxDetail, Verify, Withdraw } from './screens/Money';
@@ -19,7 +20,7 @@ export function App() {
   const me = useMe();
   const session = useSession();
   const recovery = useRecovery();
-  const [auth, setAuth] = useState<'welcome' | 'signup' | 'login' | 'forgot'>(() => {
+  const [auth, setAuth] = useState<'welcome' | 'signup' | 'login' | 'forgot' | 'freeze'>(() => {
     const s = new URLSearchParams(window.location.search).get('start');
     return s === 'signup' || s === 'login' ? s : 'welcome';
   });
@@ -49,12 +50,15 @@ export function App() {
       </div>
     );
   else if (recovery) body = <NewPassword />;
+  else if (session === 'mfa') body = <MfaGate />;
   else if (!me) {
     body =
       auth === 'signup' ? (
         <SignUp back={() => setAuth('welcome')} toLogin={() => setAuth('login')} />
       ) : auth === 'login' ? (
-        <LogIn back={() => setAuth('welcome')} toSignup={() => setAuth('signup')} toForgot={() => setAuth('forgot')} />
+        <LogIn back={() => setAuth('welcome')} toSignup={() => setAuth('signup')} toForgot={() => setAuth('forgot')} toFreeze={() => setAuth('freeze')} />
+      ) : auth === 'freeze' ? (
+        <EmergencyFreeze back={() => setAuth('login')} />
       ) : auth === 'forgot' ? (
         <ForgotPassword back={() => setAuth('login')} />
       ) : (
@@ -242,7 +246,21 @@ function StackScreen({ route, me }: { route: Route; me: User }) {
     case 'bill':
       return <Bill me={me} kind={p.kind as 'airtime'} preset={p} />;
     case 'security':
-      return <Security />;
+      return <Security me={me} />;
+    case 'twoFactor':
+      return <TwoFactor />;
+    case 'passkeys':
+      return <Passkeys />;
+    case 'devices':
+      return <Devices />;
+    case 'addresses':
+      return <Addresses me={me} />;
+    case 'addAddress':
+      return <AddAddress kind={p.kind} />;
+    case 'freeze':
+      return <Freeze me={me} />;
+    case 'sendCrypto':
+      return <SendCrypto me={me} />;
     case 'changePassword':
       return <ChangePassword />;
     case 'changePin':

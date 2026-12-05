@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { banks, bankName, tierRules } from '../lib/catalog';
 import { goHome, push, replace, reset } from '../lib/nav';
-import { markNoticesRead, naira, simulateDeposit, User, verifyIdentity, withdraw } from '../lib/store';
-import { Avatar, Banner, Button, Confetti, copy, Empty, Field, fmtInput, parseAmount, PinSheet, Rows, Screen, toast } from '../ui/kit';
+import { cancelHeld, explorerUrl, markNoticesRead, naira, resolveAccountName, simulateDeposit, Tx, User, verifyIdentity, withdraw } from '../lib/store';
+import { assessWithdrawal, ruleText } from '../lib/security';
+import { holdNote, useWithdrawalCheck } from './SecurityCenter';
+import { Avatar, Banner, Button, Confetti, copy, Empty, Field, fmtInput, parseAmount, ReviewSheet, Rows, Screen, toast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { DepositSteps } from './Dollars';
 import { txAmount, txStatus } from './Tabs';
@@ -61,15 +63,19 @@ export function Withdraw({ me }: { me: User }) {
   const [pin, setPin] = useState(false);
   const canWithdraw = tierRules[me.tier]?.canWithdraw;
   const amount = parseAmount(amt);
-  const next = () => {
+  const { assessment, checking, run } = useWithdrawalCheck();
+  const next = async () => {
     setErr('');
+    if (me.frozenAt) return setErr('Your account is frozen. Unfreeze it in Me > Security to send money.');
     if (!/^\d{10}$/.test(acct)) return setErr('Account numbers are 10 digits.');
     if (!(amount > 0)) return setErr('Enter an amount.');
     if (amount > me.balance) return setErr(`Not enough balance. You have ${naira(me.balance)}.`);
+    const r = await run(() => assessWithdrawal('withdrawal', amount, 0, { type: 'bank', bank, account: acct }, { frozen: !!me.frozenAt, whitelistOnly: !!me.whitelistOnly }));
+    if (r.action === 'block') return setErr(r.message ?? 'This withdrawal is not allowed.');
     setPin(true);
   };
   return (
-    <Screen title="Withdraw" footer={canWithdraw && <Button onClick={next}>Continue</Button>}>
+    <Screen title="Withdraw" footer={canWithdraw && <Button onClick={next} disabled={checking}>{checking ? 'Checking…' : 'Continue'}</Button>}>
       {!canWithdraw ? (
         <>
           <Empty icon="shield" title="Verify to withdraw" body="Withdrawals open at Tier 2. Verify your BVN and NIN, it takes a minute." />
@@ -96,19 +102,24 @@ export function Withdraw({ me }: { me: User }) {
           {err && <p className="form-err">{err}</p>}
         </>
       )}
-      <PinSheet
+      <ReviewSheet
         open={pin}
         onClose={() => setPin(false)}
-        summary={
-          <>
-            Send <b>{naira(amount)}</b> to {acct} · {bankName(bank)}
-          </>
-        }
+        amount={naira(amount)}
+        rows={[
+          ['To', `${resolveAccountName(bank, acct) || me.name.toUpperCase()} (sandbox name check)`],
+          ['Bank', bankName(bank)],
+          ['Account number', acct],
+          ['Fee', naira(0)],
+          ['Arrives', 'Usually within minutes'],
+        ]}
+        hold={holdNote(assessment)}
         onOk={() => {
           setPin(false);
           try {
-            withdraw(bank, acct, amount);
-            done('Withdrawal sent', `${naira(amount)} is on its way to ${bankName(bank)}.`);
+            const tx = withdraw(bank, acct, amount, assessment ?? undefined);
+            if (tx.hold) done('Withdrawal on hold', `${naira(amount)} is set aside while we run a quick security check. We'll let you know.`, tx.id);
+            else done('Withdrawal sent', `${naira(amount)} is on its way to ${bankName(bank)}.`, tx.id);
           } catch (e) {
             setErr((e as Error).message);
           }
@@ -178,19 +189,108 @@ export function TxDetail({ me, id }: { me: User; id: string }) {
                 {t.ref} <Icon name="copy" size={14} />
               </span>,
             ],
+            [
+              'Transaction ID',
+              <span className="refcell mono" onClick={() => copy(t.id, 'Transaction ID copied')}>
+                {t.id} <Icon name="copy" size={14} />
+              </span>,
+            ],
           ]}
         />
+        <OnChainBox t={t} />
       </div>
-      {t.status === 'pending' && (
-        <Banner>{t.deposit?.state === 'REQUIRES_REVIEW' ? 'This deposit is on review. We credit it once the check clears and let you know.' : "We'll notify you the moment this completes."}</Banner>
+      {t.hold && t.status === 'pending' ? (
+        <>
+          <Banner>
+            <b>On hold for a security check.</b> The money is set aside, not sent. We usually finish within a few hours and let you know.
+            {t.holdRules?.length ? (
+              <ul className="hold-why">
+                {t.holdRules.map((r) => (
+                  <li key={r}>{ruleText[r] ?? r}</li>
+                ))}
+              </ul>
+            ) : null}
+          </Banner>
+          <Button
+            kind="danger"
+            onClick={() =>
+              cancelHeld(t.id).then(
+                () => toast('Cancelled. The money is back in your balance.'),
+                (e) => toast((e as Error).message),
+              )
+            }
+          >
+            Cancel and return the money
+          </Button>
+        </>
+      ) : (
+        t.status === 'pending' && <Banner>{t.deposit?.state === 'REQUIRES_REVIEW' ? 'This deposit is on review. We credit it once the check clears and let you know.' : "We'll notify you the moment this completes."}</Banner>
       )}
+      {t.cancelled && <Banner>You cancelled this payment. The money went back to your balance.</Banner>}
       <Button kind="secondary" onClick={share}>
         <Icon name="share" size={18} /> Share receipt
+      </Button>
+      <Button kind="secondary" onClick={() => void shareReceiptImage(t, txAmount(t), txStatus(t), true)}>
+        <Icon name="download" size={18} /> Download receipt
       </Button>
       <Button kind="ghost" onClick={() => push('support')}>
         Report a problem
       </Button>
     </Screen>
+  );
+}
+
+/** Blockchain details for USDT / USDC deposits and sends: network, hash, confirmations. */
+function OnChainBox({ t }: { t: Tx }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (t.status !== 'pending') return;
+    const i = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(i);
+  }, [t.status]);
+  const c = t.onchain;
+  if (!c) return null;
+  const st = t.deposit?.state;
+  const end = t.deposit?.plan[t.deposit.plan.length - 1]?.[1] ?? t.at;
+  const conf =
+    t.kind === 'usd_send'
+      ? t.status === 'completed'
+        ? c.required
+        : 0
+      : st === 'COMPLETED' || st === 'REQUIRES_REVIEW'
+        ? c.required
+        : st === 'FAILED'
+          ? 0
+          : Math.min(c.required - 1, Math.floor(((now - t.at) / Math.max(1, end - t.at)) * c.required));
+  const link = explorerUrl(c);
+  return (
+    <div className="chain-box">
+      <h3>On the blockchain{c.sandbox ? ' (sandbox)' : ''}</h3>
+      <Rows
+        rows={[
+          ['Network', `${c.asset} on ${c.network}`],
+          [
+            'Transaction hash',
+            <span className="refcell mono" onClick={() => copy(c.hash, 'Hash copied')}>
+              {c.hash.slice(0, 12)}…{c.hash.slice(-8)} <Icon name="copy" size={14} />
+            </span>,
+          ],
+          ...(c.from ? ([['From', <span className="mono">{c.from.slice(0, 10)}…{c.from.slice(-6)}</span>]] as [string, React.ReactNode][]) : []),
+          ...(c.to ? ([['To', <span className="mono">{c.to.slice(0, 10)}…{c.to.slice(-6)}</span>]] as [string, React.ReactNode][]) : []),
+          ['Confirmations', `${conf} of ${c.required}${conf >= c.required ? ' · confirmed' : ''}`],
+        ]}
+      />
+      <div className="conf-bar" aria-hidden>
+        <i style={{ width: `${(conf / c.required) * 100}%` }} />
+      </div>
+      {link ? (
+        <a className="link-btn" href={link} target="_blank" rel="noreferrer">
+          View on block explorer
+        </a>
+      ) : (
+        <p className="tiny">Sandbox hash for testing. Real deposits show a link to the block explorer.</p>
+      )}
+    </div>
   );
 }
 
