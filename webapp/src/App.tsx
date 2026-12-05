@@ -2,9 +2,10 @@ import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { back, reset, Route, useHomeTick, useStack } from './lib/nav';
 import { refreshRates } from './lib/rates';
 import { haptic, useEdgeSwipeBack, usePullToRefresh } from './lib/feel';
-import { logOut, tick, useMe, useRecovery, useSession, User } from './lib/store';
+import { logOut, mode, tick, useMe, useRecovery, useSession, User } from './lib/store';
 import { ChangePassword, ChangePin, ForgotPassword, NewPassword, Recipients, Rewards, Security, SendMoney, Statement, Tier3 } from './screens/More';
-import { CreatePin, LogIn, SignUp, Welcome } from './screens/Auth';
+import { CreatePin, InstallGate, LogIn, SignUp, Welcome } from './screens/Auth';
+import { isStandalone } from './lib/install';
 import { Deposit, Done, Notifications, Profile, Support, TxDetail, Verify, Withdraw } from './screens/Money';
 import { History, Home, Me, Trade } from './screens/Tabs';
 import { BuyByTransfer, BuyDollars, DollarsTab, Foreign, Receive, SellDollars } from './screens/Dollars';
@@ -30,8 +31,13 @@ export function App() {
     return () => clearInterval(t);
   }, []);
 
+  // Everyone installs Knock first. Exceptions: the password-reset link (it opens in the browser)
+  // and the local test sandbox.
+  const [installed] = useState(() => isStandalone() || mode === 'local');
+
   let body;
-  if (session === 'loading')
+  if (!installed && !recovery) body = <InstallGate />;
+  else if (session === 'loading')
     body = (
       <div className="splash">
         <Mark size={56} />

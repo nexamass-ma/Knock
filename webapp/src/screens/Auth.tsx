@@ -231,3 +231,74 @@ export function CreatePin() {
     </div>
   );
 }
+
+/** The app only runs once Knock is installed: in a browser tab, /app shows how to install it. */
+export function InstallGate() {
+  const os = platform();
+  const [native, setNative] = useState(canPrompt());
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    const t = setInterval(() => setNative(canPrompt()), 500);
+    const onInstalled = () => setDone(true);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => (clearInterval(t), window.removeEventListener('appinstalled', onInstalled));
+  }, []);
+  const install = async () => {
+    if (await promptInstall()) setDone(true);
+  };
+  return (
+    <div className="gate">
+      <div className="gate-card install">
+        <img src="/icons/Icon-192.png" width={72} height={72} alt="" />
+        {done ? (
+          <>
+            <h2>Knock is installed</h2>
+            <p>Open Knock from your home screen to create your account or log in.</p>
+          </>
+        ) : (
+          <>
+            <h2>Install Knock to continue</h2>
+            <p>Knock opens from your home screen like any app, full screen and signed in. It doesn't run in a browser tab.</p>
+            {native ? (
+              <Button onClick={install}>Install Knock</Button>
+            ) : os === 'ios' ? (
+              <ol className="install-steps">
+                <li>
+                  Open this page in <b>Safari</b>
+                </li>
+                <li>
+                  Tap <b>Share</b> <Icon name="share" size={16} /> in the toolbar
+                </li>
+                <li>
+                  Choose <b>Add to Home Screen</b>, then tap <b>Add</b>
+                </li>
+                <li>Open Knock from your home screen</li>
+              </ol>
+            ) : os === 'android' ? (
+              <ol className="install-steps">
+                <li>
+                  Open this page in <b>Chrome</b>
+                </li>
+                <li>
+                  Tap the menu <b>⋮</b>, then <b>Install app</b> or <b>Add to Home screen</b>
+                </li>
+                <li>Open Knock from your home screen</li>
+              </ol>
+            ) : (
+              <ol className="install-steps">
+                <li>
+                  On your phone, go to <b>{location.host}/app</b>
+                </li>
+                <li>Add Knock to your home screen and open it from there</li>
+                <li>On a computer, use Chrome or Edge and click the install icon in the address bar</li>
+              </ol>
+            )}
+          </>
+        )}
+        <a className="gate-back" href="/">
+          Back to the website
+        </a>
+      </div>
+    </div>
+  );
+}

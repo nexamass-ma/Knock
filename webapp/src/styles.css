@@ -3327,3 +3327,27 @@ textarea {
     padding: 2px 0 6px;
   }
 }
+
+/* Install-first gate for /app in a browser tab */
+.gate {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
+  background: #f6f7f5;
+}
+.gate-card {
+  width: 100%;
+  max-width: 420px;
+  background: #fff;
+  border-radius: 28px;
+  padding: 28px 22px 20px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.06);
+}
+.gate-back {
+  display: block;
+  text-align: center;
+  margin-top: 14px;
+  color: #667;
+  font-size: 14px;
+}
