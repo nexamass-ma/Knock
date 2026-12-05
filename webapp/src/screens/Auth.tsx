@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { bg, photos } from '../lib/photos';
-import { logIn, setPin, signUp } from '../lib/store';
+import { logIn, mode, setPin, signUp } from '../lib/store';
 import { Button, Field, Keypad, Mark, PinDots } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
@@ -92,13 +92,18 @@ export function LogIn({ back, toSignup }: { back: () => void; toSignup: () => vo
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setErr('');
+    setBusy(true);
     try {
       await logIn(email, pw);
     } catch (x) {
       setErr((x as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
   return (
@@ -116,14 +121,16 @@ export function LogIn({ back, toSignup }: { back: () => void; toSignup: () => vo
       </Field>
       {err && <p className="form-err">{err}</p>}
       <div className="grow" />
-      <Button type="submit">Log In</Button>
+      <Button type="submit" disabled={busy}>
+        {busy ? 'Logging in…' : 'Log In'}
+      </Button>
       <p className="center muted">
         New to Knock?{' '}
         <a onClick={toSignup} role="button">
           Create an account
         </a>
       </p>
-      <p className="center tiny">Sandbox accounts live only in this browser.</p>
+      <p className="center tiny">{mode === 'cloud' ? 'Your account works on any device. Money movement is still sandbox.' : 'Sandbox accounts live only in this browser.'}</p>
     </form>
   );
 }
@@ -142,7 +149,7 @@ export function CreatePin() {
       if (!first) {
         setFirst(next);
         setP('');
-      } else if (first === next) setPin(next);
+      } else if (first === next) setPin(next).catch((e) => setErr((e as Error).message));
       else {
         setErr("PINs didn't match. Start again.");
         setFirst('');

@@ -1,10 +1,11 @@
-// Sandbox backend for the Knock web app. Everything lives in this browser's
-// localStorage, so nothing here is real money. The function names mirror the
-// operations the Supabase backend will expose, so screens do not change when
-// the real API is wired in.
+// Knock web app data layer. Accounts are real (Supabase Auth) and each person's
+// wallet is saved in Supabase and synced live across devices. Money movement is
+// still sandbox: no bank or Daya call happens here. The function names mirror the
+// operations the server will expose once 9PSB and Daya are connected.
 import { useSyncExternalStore } from 'react';
 import { bankName, brandById, cardTypeFactor, currencySymbols, eurUsd, tierRules } from './catalog';
 import { buyRate, sellRate } from './rates';
+import { sb } from './cloud';
 
 export type TxStatus = 'pending' | 'completed' | 'failed';
 export type TxKind =
@@ -68,19 +69,32 @@ export type User = {
 
 type DB = { users: Record<string, User>; session: string | null };
 
+// Two modes. Cloud (default): real accounts in Supabase Auth, the wallet saved to
+// Supabase and kept live across devices with Realtime. Local: everything stays in
+// this browser (offline demos and automated tests, "?sandbox=local").
+export const mode: 'cloud' | 'local' = sb ? 'cloud' : 'local';
 const KEY = 'knock.web.sandbox.v1';
+const clientId = Math.random().toString(36).slice(2, 10);
+
+function normalize(u: User): User {
+  u.usd ??= round2((u.crypto?.USDT ?? 0) + (u.crypto?.USDC ?? 0));
+  u.autoNaira ??= false;
+  u.onramps ??= [];
+  u.foreign ??= {};
+  u.txs ??= [];
+  u.notices ??= [];
+  u.balance ??= 0;
+  u.hideBalance ??= false;
+  u.pin ??= null;
+  return u;
+}
 
 function load(): DB {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = JSON.parse(raw) as DB;
-      for (const u of Object.values(d.users)) {
-        u.usd ??= round2((u.crypto?.USDT ?? 0) + (u.crypto?.USDC ?? 0));
-        u.autoNaira ??= false;
-        u.onramps ??= [];
-        u.foreign ??= {};
-      }
+      for (const u of Object.values(d.users)) normalize(u);
       return d;
     }
   } catch {
@@ -89,20 +103,25 @@ function load(): DB {
   return { users: {}, session: null };
 }
 
-let db: DB = load();
+let db: DB = mode === 'local' ? load() : { users: {}, session: null };
+let cur: User | null = null; // cloud mode: the signed-in person
+let uid: string | null = null;
+export type SessionState = 'loading' | 'out' | 'in';
+let session: SessionState = mode === 'cloud' ? 'loading' : 'in';
 const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
 
 function commit() {
   db = { ...db };
   localStorage.setItem(KEY, JSON.stringify(db));
-  listeners.forEach((l) => l());
+  emit();
 }
 
 // Keep every open tab in step: a change in one tab shows up in the others at once.
 window.addEventListener('storage', (e) => {
-  if (e.key !== KEY) return;
+  if (mode !== 'local' || e.key !== KEY) return;
   db = load();
-  listeners.forEach((l) => l());
+  emit();
 });
 
 function subscribe(l: () => void) {
@@ -110,12 +129,26 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
+function current(): User | null {
+  return mode === 'cloud' ? cur : db.session ? db.users[db.session] ?? null : null;
+}
+
 export function useMe(): User | null {
-  return useSyncExternalStore(subscribe, () => (db.session ? db.users[db.session] ?? null : null));
+  return useSyncExternalStore(subscribe, current);
+}
+
+export function useSession(): SessionState {
+  return useSyncExternalStore(subscribe, () => (mode === 'cloud' ? session : 'in'));
+}
+
+/** Saving state for the cloud wallet: shown as a small "Saving…" / "Offline" hint. */
+let saveState: 'idle' | 'saving' | 'error' = 'idle';
+export function useSaveState() {
+  return useSyncExternalStore(subscribe, () => saveState);
 }
 
 function me(): User {
-  const u = db.session ? db.users[db.session] : null;
+  const u = current();
   if (!u) throw new Error('You are signed out. Log in again.');
   return u;
 }
@@ -123,8 +156,108 @@ function me(): User {
 function mutate(fn: (u: User) => void) {
   const u = { ...me() };
   fn(u);
+  if (mode === 'cloud') {
+    cur = u;
+    emit();
+    scheduleSave();
+    return;
+  }
   db.users = { ...db.users, [u.email]: u };
   commit();
+}
+
+// ---------------------------------------------------------------------------
+// Cloud sync
+
+let saveTimer: number | undefined;
+let saving: Promise<void> | null = null;
+function scheduleSave(delay = 250) {
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => void save(), delay);
+}
+async function save() {
+  if (!sb || !cur || !uid) return;
+  if (saving) await saving;
+  const state = { ...cur } as Partial<User>;
+  delete state.passwordHash;
+  saveState = 'saving';
+  emit();
+  saving = (async () => {
+    const { error } = await sb!.from('wallets').update({ state, writer: clientId }).eq('user_id', uid!);
+    saveState = error ? 'error' : 'idle';
+    emit();
+    if (error) scheduleSave(4000);
+  })();
+  await saving;
+  saving = null;
+}
+window.addEventListener('beforeunload', () => {
+  if (saveTimer && saveState !== 'idle') void save();
+});
+
+let channel: ReturnType<NonNullable<typeof sb>['channel']> | null = null;
+
+async function openSession(userId: string, email: string) {
+  if (!sb) return;
+  uid = userId;
+  const [{ data: p, error: pe }, { data: w, error: we }] = await Promise.all([
+    sb.from('profiles').select('name, phone, account_number, tier, created_at').eq('id', userId).single(),
+    sb.from('wallets').select('state').eq('user_id', userId).single(),
+  ]);
+  if (pe || we || !p || !w) throw new Error('Could not load your account. Check your connection and try again.');
+  const st = (w.state ?? {}) as Partial<User>;
+  const fresh = !st.createdAt;
+  const u = normalize({
+    ...(fresh ? blankUser() : (st as User)),
+    name: p.name,
+    email,
+    phone: p.phone,
+    tier: p.tier,
+    accountNumber: p.account_number,
+    createdAt: st.createdAt ?? new Date(p.created_at).getTime(),
+    passwordHash: '',
+  });
+  cur = u;
+  session = 'in';
+  emit();
+  if (fresh) await save();
+
+  channel?.unsubscribe();
+  channel = sb
+    .channel('wallet-' + userId)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'wallets', filter: `user_id=eq.${userId}` }, (msg) => {
+      const row = msg.new as { state: User; writer: string | null };
+      if (!cur || row.writer === clientId) return;
+      // Another device changed the wallet: show it here right away.
+      cur = normalize({ ...row.state, email: cur.email, passwordHash: '' });
+      emit();
+    })
+    .subscribe();
+}
+
+function closeSession() {
+  channel?.unsubscribe();
+  channel = null;
+  cur = null;
+  uid = null;
+  session = 'out';
+  emit();
+}
+
+if (sb) {
+  sb.auth.getSession().then(async ({ data }) => {
+    const s = data.session;
+    if (!s) return closeSession();
+    try {
+      await openSession(s.user.id, s.user.email ?? '');
+    } catch {
+      closeSession();
+    }
+  });
+  sb.auth.onAuthStateChange((ev, s) => {
+    if (ev === 'SIGNED_OUT') closeSession();
+    else if (ev === 'TOKEN_REFRESHED' && s && !cur) void openSession(s.user.id, s.user.email ?? '').catch(() => undefined);
+  });
 }
 
 const rid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
@@ -144,18 +277,12 @@ export const naira = (n: number, dp = 2) =>
 // ---------------------------------------------------------------------------
 // Auth
 
-export async function signUp(input: { name: string; email: string; phone: string; password: string }) {
-  const email = input.email.trim().toLowerCase();
-  if (!input.name.trim()) throw new Error('Enter your full name.');
-  if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter a valid email address.');
-  if (!/^0?[789][01]\d{8}$/.test(input.phone.replace(/\s/g, ''))) throw new Error('Enter a valid Nigerian phone number.');
-  if (input.password.length < 8) throw new Error('Use at least 8 characters for your password.');
-  if (db.users[email]) throw new Error('An account with this email already exists. Log in instead.');
-  const u: User = {
-    name: input.name.trim(),
-    email,
-    phone: input.phone.replace(/\s/g, ''),
-    passwordHash: await hash(input.password),
+function blankUser(): User {
+  return {
+    name: '',
+    email: '',
+    phone: '',
+    passwordHash: '',
     pin: null,
     tier: 1,
     createdAt: Date.now(),
@@ -177,6 +304,35 @@ export async function signUp(input: { name: string; email: string; phone: string
     accountNumber: '50' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'),
     hideBalance: false,
   };
+}
+
+function checkSignup(input: { name: string; email: string; phone: string; password: string }) {
+  const email = input.email.trim().toLowerCase();
+  if (!input.name.trim()) throw new Error('Enter your full name.');
+  if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter a valid email address.');
+  if (!/^0?[789][01]\d{8}$/.test(input.phone.replace(/\s/g, ''))) throw new Error('Enter a valid Nigerian phone number.');
+  if (input.password.length < 8) throw new Error('Use at least 8 characters for your password.');
+  return email;
+}
+
+export async function signUp(input: { name: string; email: string; phone: string; password: string }) {
+  const email = checkSignup(input);
+  if (sb) {
+    const { error } = await sb.functions.invoke('knock-signup', { body: { ...input, email } });
+    if (error) {
+      let msg = 'Could not create your account. Check your connection and try again.';
+      try {
+        const b = await (error as { context?: Response }).context?.json();
+        if (b?.error) msg = b.error;
+      } catch {
+        /* keep the default message */
+      }
+      throw new Error(msg);
+    }
+    return logIn(email, input.password);
+  }
+  if (db.users[email]) throw new Error('An account with this email already exists. Log in instead.');
+  const u: User = { ...blankUser(), name: input.name.trim(), email, phone: input.phone.replace(/\s/g, ''), passwordHash: await hash(input.password) };
   db.users = { ...db.users, [email]: u };
   db.session = email;
   commit();
@@ -184,6 +340,12 @@ export async function signUp(input: { name: string; email: string; phone: string
 
 export async function logIn(emailRaw: string, password: string) {
   const email = emailRaw.trim().toLowerCase();
+  if (sb) {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error || !data.user) throw new Error(/invalid|credentials/i.test(error?.message ?? '') ? 'Email or password is not correct.' : 'Could not log in. Check your connection and try again.');
+    await openSession(data.user.id, data.user.email ?? email);
+    return;
+  }
   const u = db.users[email];
   if (!u || u.passwordHash !== (await hash(password))) throw new Error('Email or password is not correct.');
   db.session = email;
@@ -191,17 +353,29 @@ export async function logIn(emailRaw: string, password: string) {
 }
 
 export function logOut() {
+  if (sb) {
+    clearTimeout(saveTimer);
+    void sb.auth.signOut();
+    closeSession();
+    return;
+  }
   db.session = null;
   commit();
 }
 
-export function setPin(pin: string) {
+const pinKey = (pin: string) => hash('pin:' + (uid ?? me().email) + ':' + pin).then((h) => 'h:' + h);
+
+export async function setPin(pin: string) {
   if (!/^\d{4}$/.test(pin)) throw new Error('Your PIN must be 4 digits.');
-  mutate((u) => (u.pin = pin));
+  const h = await pinKey(pin);
+  mutate((u) => (u.pin = h));
 }
 
-export function checkPin(pin: string) {
-  return me().pin === pin;
+/** The PIN is stored only as a salted hash. */
+export async function checkPin(pin: string) {
+  const stored = me().pin;
+  if (!stored) return false;
+  return stored.startsWith('h:') ? stored === (await pinKey(pin)) : stored === pin;
 }
 
 export function toggleHideBalance() {
@@ -212,9 +386,13 @@ export function markNoticesRead() {
   mutate((u) => (u.notices = u.notices.map((n) => ({ ...n, read: true }))));
 }
 
-export function verifyIdentity(bvn: string, nin: string) {
+export async function verifyIdentity(bvn: string, nin: string) {
   if (!/^\d{11}$/.test(bvn)) throw new Error('Your BVN is 11 digits.');
   if (!/^\d{11}$/.test(nin)) throw new Error('Your NIN is 11 digits.');
+  if (sb) {
+    const { error } = await sb.rpc('sandbox_verify_identity', { bvn, nin });
+    if (error) throw new Error(error.message || 'Could not verify you right now. Try again.');
+  }
   mutate((u) => {
     u.tier = Math.max(u.tier, 2);
     notify(u, 'You are now Tier 2', 'Withdrawals are unlocked and your limits are higher.', true);
@@ -246,7 +424,7 @@ function round2(n: number) {
 
 /** Settles pending sandbox items whose time has come (card reviews, deposits moving through their states, expired transfer accounts). */
 export function tick() {
-  const u = db.session ? db.users[db.session] : null;
+  const u = current();
   if (!u) return;
   const now = Date.now();
   const due = (t: Tx) =>
@@ -567,7 +745,7 @@ export const stableChains: Record<'USDT' | 'USDC', string[]> = {
 };
 
 export function receiveAddress(asset: string, chain: string) {
-  const email = db.session ?? 'guest';
+  const email = uid ?? db.session ?? 'guest';
   let h = 0;
   for (const c of email + asset + chain) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const hex = (h.toString(16) + 'a9f3c2e1b7d4085f6').repeat(3);
@@ -675,5 +853,5 @@ export function payBill(p: { kind: 'airtime' | 'data' | 'electricity' | 'cable' 
 }
 
 export function rawState() {
-  return db;
+  return mode === 'cloud' ? { me: cur } : db;
 }

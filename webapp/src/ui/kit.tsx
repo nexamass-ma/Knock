@@ -98,8 +98,8 @@ export function PinSheet({ open, onClose, onOk, title = 'Enter your PIN', summar
     const next = (pin + d).slice(0, 4);
     setPin(next);
     if (next.length === 4) {
-      setTimeout(() => {
-        if (checkPin(next)) {
+      setTimeout(async () => {
+        if (await checkPin(next)) {
           haptic('success');
           onOk();
         } else {

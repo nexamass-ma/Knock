@@ -251,9 +251,9 @@ export function Verify({ me }: { me: User }) {
       title="Verify your identity"
       footer={
         <Button
-          onClick={() => {
+          onClick={async () => {
             try {
-              verifyIdentity(bvn, nin);
+              await verifyIdentity(bvn, nin);
               done('You are verified', 'Tier 2 is on. Withdrawals, USD and EUR accounts and higher limits are unlocked.');
             } catch (e) {
               setErr((e as Error).message);

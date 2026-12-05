@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { back, reset, Route, useHomeTick, useStack } from './lib/nav';
 import { refreshRates } from './lib/rates';
 import { haptic, useEdgeSwipeBack, usePullToRefresh } from './lib/feel';
-import { logOut, tick, useMe, User } from './lib/store';
+import { logOut, tick, useMe, useSession, User } from './lib/store';
 import { CreatePin, LogIn, SignUp, Welcome } from './screens/Auth';
 import { Deposit, Done, Notifications, Profile, Support, TxDetail, Verify, Withdraw } from './screens/Money';
 import { History, Home, Me, Trade } from './screens/Tabs';
@@ -15,6 +15,7 @@ type Tab = 'home' | 'dollars' | 'trade' | 'history' | 'me';
 
 export function App() {
   const me = useMe();
+  const session = useSession();
   const [auth, setAuth] = useState<'welcome' | 'signup' | 'login'>(() => {
     const s = new URLSearchParams(window.location.search).get('start');
     return s === 'signup' || s === 'login' ? s : 'welcome';
@@ -28,7 +29,13 @@ export function App() {
   }, []);
 
   let body;
-  if (!me) {
+  if (session === 'loading')
+    body = (
+      <div className="splash">
+        <Mark size={56} />
+      </div>
+    );
+  else if (!me) {
     body =
       auth === 'signup' ? (
         <SignUp back={() => setAuth('welcome')} toLogin={() => setAuth('login')} />

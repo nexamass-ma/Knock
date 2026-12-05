@@ -2748,3 +2748,18 @@ textarea {
     transition: none;
   }
 }
+
+.splash {
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.splash .mark {
+  animation: breathe 1.2s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+}
