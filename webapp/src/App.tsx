@@ -13,7 +13,10 @@ type Tab = 'home' | 'trade' | 'history' | 'me';
 
 export function App() {
   const me = useMe();
-  const [auth, setAuth] = useState<'welcome' | 'signup' | 'login'>('welcome');
+  const [auth, setAuth] = useState<'welcome' | 'signup' | 'login'>(() => {
+    const s = new URLSearchParams(window.location.search).get('start');
+    return s === 'signup' || s === 'login' ? s : 'welcome';
+  });
 
   // Settle sandbox items that finish over time (card review, crypto confirmations).
   useEffect(() => {

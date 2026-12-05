@@ -3,7 +3,7 @@
   "short_name": "Knock",
   "description": "Your money. One conversation.",
   "id": "/",
-  "start_url": "/",
+  "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

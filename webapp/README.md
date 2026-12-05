@@ -8,6 +8,11 @@ Home screen" to get a full-screen app with the Knock icon.
 localStorage (`src/lib/store.ts`). No real money moves and nothing reaches
 9PSB, Breet or a bill aggregator yet.
 
+## Routes
+
+- `/` public website (hero, how it works, features, security, Knock Business, FAQ, footer). Sign up / Log in go to the app.
+- `/app` the app (`/app?start=signup` or `?start=login` opens that form). The installed PWA starts here.
+
 ## Flows (same as the Flutter app)
 
 - Welcome slides, sign up, log in, 4-digit transaction PIN
