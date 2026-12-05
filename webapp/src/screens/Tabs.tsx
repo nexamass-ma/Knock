@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { cryptoAssets, cryptoSellNgnPerUsd, tierRules } from '../lib/catalog';
+import { depositLabel } from './Dollars';
+import { tierRules, usdSellNgn } from '../lib/catalog';
 import { push } from '../lib/nav';
-import { naira, toggleHideBalance, Tx, User } from '../lib/store';
+import { naira, toggleHideBalance, Tx, usd, User } from '../lib/store';
 import { Avatar, copy, Empty, Mark } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
@@ -11,19 +12,21 @@ const greeting = () => {
 };
 
 const actions: [string, string, string, Record<string, string>?][] = [
+  ['dollar', 'Buy dollars', 'buyDollars'],
+  ['download', 'Receive USDT', 'receive'],
+  ['globe', 'USD account', 'foreign'],
   ['tag', 'Sell gift card', 'sellGift'],
-  ['bitcoin', 'Sell crypto', 'sellCrypto'],
-  ['bag', 'Buy crypto', 'buyCrypto'],
   ['phone', 'Airtime', 'bill', { kind: 'airtime' }],
   ['wifi', 'Data', 'bill', { kind: 'data' }],
   ['receipt', 'Pay bills', 'billsHub'],
   ['gift', 'Send a gift', 'sendGift'],
-  ['trend', 'Rates', 'rates'],
 ];
 
 export function Home({ me }: { me: User }) {
   const pending = me.txs.filter((t) => t.status === 'pending' && t.amount > 0).reduce((s, t) => s + t.amount, 0);
   const unread = me.notices.filter((n) => !n.read).length;
+  const [view, setView] = useState<'ngn' | 'usd'>('ngn');
+  const dollars = view === 'usd';
   return (
     <div className="tab home">
       <header className="home-head">
@@ -38,30 +41,42 @@ export function Home({ me }: { me: User }) {
       </header>
 
       <section className="bal-card">
+        <div className="seg" role="tablist" aria-label="Balance">
+          <button role="tab" aria-selected={!dollars} className={dollars ? '' : 'on'} onClick={() => setView('ngn')}>
+            Naira
+          </button>
+          <button role="tab" aria-selected={dollars} className={dollars ? 'on' : ''} onClick={() => setView('usd')}>
+            Dollars
+          </button>
+        </div>
         <div className="bal-label">
-          <span>Naira balance</span>
+          <span>{dollars ? 'Dollar balance' : 'Naira balance'}</span>
           <button onClick={toggleHideBalance} aria-label={me.hideBalance ? 'Show balance' : 'Hide balance'}>
             <Icon name={me.hideBalance ? 'eyeOff' : 'eye'} size={18} />
           </button>
         </div>
-        <div className="bal">{me.hideBalance ? '₦ •••••' : naira(me.balance)}</div>
-        {pending > 0 && (
-          <button className="incoming" onClick={() => push('historyAll')}>
-            <Icon name="clock" size={14} /> {naira(pending, 0)} on the way
-          </button>
+        <div className="bal">{me.hideBalance ? (dollars ? '$ •••••' : '₦ •••••') : dollars ? usd(me.usd) : naira(me.balance)}</div>
+        {dollars ? (
+          <small className="bal-sub">≈ {me.hideBalance ? '•••' : naira(me.usd * usdSellNgn, 0)} at today's rate</small>
+        ) : (
+          pending > 0 && (
+            <button className="incoming" onClick={() => push('historyAll')}>
+              <Icon name="clock" size={14} /> {naira(pending, 0)} on the way
+            </button>
+          )
         )}
         <div className="bal-actions">
-          <button className="ba-main" onClick={() => push('deposit')}>
-            <Icon name="plus" size={18} /> Add money
+          <button className="ba-main" onClick={() => push(dollars ? 'buyDollars' : 'deposit')}>
+            <Icon name="plus" size={18} /> {dollars ? 'Buy' : 'Add money'}
           </button>
-          <button className="ba-alt" onClick={() => push('withdraw')}>
-            <Icon name="arrowUpRight" size={18} /> Withdraw
+          <button className="ba-alt" onClick={() => push(dollars ? 'sellDollars' : 'withdraw')}>
+            <Icon name="arrowUpRight" size={18} /> {dollars ? 'Sell' : 'Withdraw'}
           </button>
         </div>
       </section>
 
       <button className="acct-line" onClick={() => copy(me.accountNumber, 'Account number copied')}>
-        <span>9PSB account</span>
+        <span>Your account number · 9PSB</span>
         <b>{me.accountNumber}</b>
         <Icon name="copy" size={15} />
       </button>
@@ -110,6 +125,12 @@ const txIcon: Record<string, string> = {
   crypto_sell: 'bitcoin',
   crypto_buy: 'bitcoin',
   crypto_deposit: 'bitcoin',
+  usd_buy: 'dollar',
+  usd_sell: 'dollar',
+  usd_cashout: 'arrowUpRight',
+  usd_onramp: 'bank',
+  usd_deposit: 'download',
+  usd_receive: 'globe',
   airtime: 'phone',
   data: 'wifi',
   electricity: 'bolt',
@@ -118,12 +139,26 @@ const txIcon: Record<string, string> = {
   gift_send: 'gift',
 };
 
+const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '');
+
+/** Dollar movements show in dollars, everything else in Naira. */
+export function txAmount(t: Tx) {
+  if (t.usd !== undefined) return sign(t.usd) + usd(Math.abs(t.usd));
+  if (t.kind === 'crypto_deposit' && t.crypto) return `+${t.crypto.units} ${t.crypto.symbol}`;
+  return sign(t.amount) + naira(Math.abs(t.amount));
+}
+
+export function txStatus(t: Tx) {
+  if (t.deposit) return depositLabel[t.deposit.state];
+  return t.status === 'pending' ? 'Pending' : t.status === 'failed' ? 'Failed' : 'Successful';
+}
+
 export function TxList({ txs, hide }: { txs: Tx[]; hide?: boolean }) {
   return (
     <div className="txlist">
       {txs.map((t) => (
         <button key={t.id} className="tx" onClick={() => push('tx', { id: t.id })}>
-          <span className={`tx-ic ${t.amount >= 0 ? 'in' : 'out'}`}>
+          <span className={`tx-ic ${(t.usd ?? t.amount) >= 0 ? 'in' : 'out'}`}>
             <Icon name={txIcon[t.kind] ?? 'receipt'} size={20} />
           </span>
           <span className="tx-main">
@@ -131,10 +166,8 @@ export function TxList({ txs, hide }: { txs: Tx[]; hide?: boolean }) {
             <small>{new Date(t.at).toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</small>
           </span>
           <span className="tx-amt">
-            <b className={t.amount > 0 ? 'pos' : ''}>
-              {hide ? '••••' : t.kind === 'crypto_deposit' && t.crypto ? `+${t.crypto.units} ${t.crypto.symbol}` : (t.amount > 0 ? '+' : t.amount < 0 ? '−' : '') + naira(Math.abs(t.amount))}
-            </b>
-            <small className={`st st-${t.status}`}>{t.status === 'pending' ? 'Pending' : t.status === 'failed' ? 'Failed' : 'Successful'}</small>
+            <b className={(t.usd ?? t.amount) > 0 && t.status !== 'failed' ? 'pos' : ''}>{hide ? '••••' : txAmount(t)}</b>
+            <small className={`st st-${t.status}${t.deposit?.state === 'REQUIRES_REVIEW' ? ' st-hold' : ''}`}>{txStatus(t)}</small>
           </span>
         </button>
       ))}
@@ -142,14 +175,15 @@ export function TxList({ txs, hide }: { txs: Tx[]; hide?: boolean }) {
   );
 }
 
-export function Trade({ me }: { me: User }) {
-  const holdings = cryptoAssets.filter((a) => (me.crypto[a.symbol] ?? 0) > 0);
+export function Trade() {
   const hubs: [string, string, string, string][] = [
+    ['dollar', 'Buy dollars', 'Instant, at a locked rate', 'buyDollars'],
+    ['arrowUpRight', 'Sell dollars', 'Back to your Naira balance', 'sellDollars'],
+    ['download', 'Receive USDT or USDC', 'Keep it in dollars or get Naira', 'receive'],
     ['tag', 'Sell gift card', 'Apple, Amazon, Steam and more', 'sellGift'],
-    ['bitcoin', 'Sell crypto', 'BTC, ETH, USDT, USDC, SOL', 'sellCrypto'],
-    ['bag', 'Buy crypto', 'Pay from your Naira balance', 'buyCrypto'],
     ['gift', 'Send gift card', 'Pay in Naira, they get it by email', 'sendGift'],
-    ['trend', 'Current rates', 'Gift card and crypto rates today', 'rates'],
+    ['receipt', 'Pay bills', 'Airtime, data, electricity, TV, betting', 'billsHub'],
+    ['trend', 'Current rates', 'Dollar and gift card rates today', 'rates'],
   ];
   return (
     <div className="tab">
@@ -168,27 +202,6 @@ export function Trade({ me }: { me: User }) {
           </button>
         ))}
       </div>
-      <h2 className="sec">Crypto wallet</h2>
-      {holdings.length === 0 ? (
-        <Empty icon="bitcoin" title="No crypto yet" body="Buy crypto, or deposit to your Knock address from Sell crypto." />
-      ) : (
-        <div className="list-card">
-          {holdings.map((a) => (
-            <button key={a.symbol} className="list-item" onClick={() => push('sellCrypto', { symbol: a.symbol })}>
-              <span className="coin-ic" style={{ background: a.color }}>
-                {a.glyph}
-              </span>
-              <span className="li-main">
-                <b>{a.name}</b>
-                <small>
-                  {me.crypto[a.symbol]} {a.symbol}
-                </small>
-              </span>
-              <span className="li-val">≈ {naira(me.crypto[a.symbol] * a.usd * cryptoSellNgnPerUsd, 0)}</span>
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -239,6 +252,7 @@ export function Me({ me, onLogout }: { me: User; onLogout: () => void }) {
             ['user', 'Country', 'Nigeria', null],
             ['phone', 'Phone number', me.phone, null],
             ['bank', 'Naira account', `${me.accountNumber} · 9PSB`, 'deposit'],
+            ['globe', 'USD and EUR accounts', me.tier >= 2 ? (Object.keys(me.foreign).length ? Object.keys(me.foreign).join(' and ') + ' open' : 'Not opened yet') : 'Verify to open', 'foreign'],
             ['shield', 'Verification', `Tier ${me.tier} · ${tierRules[me.tier]?.name}`, 'verify'],
           ] as [string, string, string, string | null][]
         ).map(([i, t, v, r]) => (
@@ -256,6 +270,16 @@ export function Me({ me, onLogout }: { me: User; onLogout: () => void }) {
       </div>
       <h2 className="sec">More</h2>
       <div className="list-card">
+        <a className="list-item" href="https://knock-business.vercel.app" target="_blank" rel="noopener noreferrer">
+          <span className="li-ic">
+            <Icon name="bag" size={20} />
+          </span>
+          <span className="li-main">
+            <b>Knock Business</b>
+            <small>Collect USDT and USDC, get paid out in Naira</small>
+          </span>
+          <Icon name="arrowUpRight" size={18} />
+        </a>
         {(
           [
             ['gift', 'Send a gift card', 'sendGift'],

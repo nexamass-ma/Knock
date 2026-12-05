@@ -1,13 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   bettingProviders,
   brandById,
   cableProviders,
-  cryptoAssets,
-  cryptoBuyNgnPerUsd,
-  cryptoBySymbol,
-  cryptoSellNgnPerUsd,
   currencySymbols,
+  usdBuyNgn,
+  usdSellNgn,
   dataPlans,
   discos,
   giftBrands,
@@ -16,20 +14,15 @@ import {
 } from '../lib/catalog';
 import { push } from '../lib/nav';
 import {
-  buyCrypto,
-  cryptoQuote,
-  depositAddress,
   giftQuote,
   giftSendCost,
   naira,
   payBill,
-  sellCrypto,
   sellGiftCard,
   sendGiftCard,
-  simulateCryptoDeposit,
   User,
 } from '../lib/store';
-import { Banner, Button, Chips, copy, Field, fmtInput, parseAmount, PinSheet, Rows, Screen, toast } from '../ui/kit';
+import { Button, Chips, Field, fmtInput, parseAmount, PinSheet, Rows, Screen } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { done } from './Money';
 
@@ -48,16 +41,6 @@ function usePinAction() {
   return { open, setOpen, err, setErr, run };
 }
 
-function useLockTimer(seconds: number, deps: unknown[]) {
-  const [left, setLeft] = useState(seconds);
-  useEffect(() => {
-    setLeft(seconds);
-    const t = setInterval(() => setLeft((x) => (x <= 1 ? seconds : x - 1)), 1000);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  return left;
-}
 
 // ---------------------------------------------------------------------------
 
@@ -162,10 +145,10 @@ export function SellGift({ initialBrand, initialCurrency, initialFace }: { initi
 // ---------------------------------------------------------------------------
 
 export function Rates() {
-  const [tab, setTab] = useState<'Gift cards' | 'Crypto'>('Gift cards');
+  const [tab, setTab] = useState<'Gift cards' | 'Dollars'>('Dollars');
   return (
     <Screen title="Current rates">
-      <Chips options={['Gift cards', 'Crypto'] as ('Gift cards' | 'Crypto')[]} value={tab} onChange={setTab} />
+      <Chips options={['Dollars', 'Gift cards'] as ('Gift cards' | 'Dollars')[]} value={tab} onChange={setTab} />
       {tab === 'Gift cards' ? (
         <div className="list-card">
           {giftBrands.map((b) => (
@@ -187,18 +170,24 @@ export function Rates() {
         </div>
       ) : (
         <div className="list-card">
-          {cryptoAssets.map((a) => (
-            <div key={a.symbol} className="list-item static">
-              <span className="coin-ic" style={{ background: a.color }}>
-                {a.glyph}
+          {(
+            [
+              ['USDT', 'Tether (USDT)'],
+              ['USDC', 'USD Coin (USDC)'],
+            ] as const
+          ).map(([k, n]) => (
+            <button key={k} className="list-item" onClick={() => push('buyDollars')}>
+              <span className="li-ic">
+                <Icon name="dollar" size={20} />
               </span>
               <span className="li-main">
-                <b>{a.name}</b>
+                <b>{n}</b>
                 <small>
-                  We buy {naira(a.usd * cryptoSellNgnPerUsd, 0)} · We sell {naira(a.usd * cryptoBuyNgnPerUsd, 0)}
+                  You buy at {naira(usdBuyNgn)} · You sell at {naira(usdSellNgn)} per $1
                 </small>
               </span>
-            </div>
+              <Icon name="chevron" size={18} />
+            </button>
           ))}
         </div>
       )}
@@ -208,201 +197,6 @@ export function Rates() {
 }
 
 // ---------------------------------------------------------------------------
-
-function CoinPicker({ value, onChange }: { value: string; onChange: (s: string) => void }) {
-  return (
-    <div className="coin-row">
-      {cryptoAssets.map((a) => (
-        <button key={a.symbol} className={`coin-pick${a.symbol === value ? ' on' : ''}`} onClick={() => onChange(a.symbol)}>
-          <span className="coin-ic" style={{ background: a.color }}>
-            {a.glyph}
-          </span>
-          {a.symbol}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function BuyCrypto({ me, initial }: { me: User; initial?: string }) {
-  const [sym, setSym] = useState(initial ?? 'USDT');
-  const [amt, setAmt] = useState('');
-  const p = usePinAction();
-  const ngn = parseAmount(amt);
-  const a = cryptoBySymbol(sym)!;
-  const q = cryptoQuote('buy', sym, ngn);
-  const left = useLockTimer(30, [sym, amt]);
-  const next = () => {
-    p.setErr('');
-    if (!(ngn >= 1000)) return p.setErr('Minimum is ₦1,000.');
-    if (ngn > me.balance) return p.setErr(`Not enough balance. You have ${naira(me.balance)}.`);
-    p.setOpen(true);
-  };
-  return (
-    <Screen title="Buy crypto" footer={<Button onClick={next}>Buy {a.symbol}</Button>}>
-      <CoinPicker value={sym} onChange={setSym} />
-      <Field label="You pay (₦)" hint={`Balance ${naira(me.balance)}`}>
-        <input inputMode="decimal" value={amt} onChange={(e) => setAmt(fmtInput(e.target.value))} placeholder="10,000" />
-      </Field>
-      <div className="quote">
-        <Rows
-          rows={[
-            ['Price', `${naira(q.ngnPerUnit, 0)} / ${a.symbol}`],
-            ['You get', `${ngn ? q.units.toFixed(a.decimals) : '0'} ${a.symbol}`],
-            ['Rate locked for', `${left}s`],
-          ]}
-        />
-      </div>
-      {p.err && <p className="form-err">{p.err}</p>}
-      <PinSheet
-        open={p.open}
-        onClose={() => p.setOpen(false)}
-        summary={
-          <>
-            Pay <b>{naira(ngn)}</b> for {q.units.toFixed(a.decimals)} {a.symbol}
-          </>
-        }
-        onOk={() =>
-          p.run(() => {
-            const tx = buyCrypto(sym, ngn);
-            done(`${a.symbol} bought`, `${tx.crypto?.units} ${a.symbol} is in your Knock crypto wallet.`, tx.id);
-          })
-        }
-      />
-    </Screen>
-  );
-}
-
-export function SellCrypto({ me, initial }: { me: User; initial?: string }) {
-  const [sym, setSym] = useState(initial ?? 'USDT');
-  const [mode, setMode] = useState<'From wallet' | 'Deposit address'>((me.crypto[initial ?? 'USDT'] ?? 0) > 0 ? 'From wallet' : 'Deposit address');
-  const [amt, setAmt] = useState('');
-  const [sim, setSim] = useState('');
-  const p = usePinAction();
-  const a = cryptoBySymbol(sym)!;
-  const held = me.crypto[sym] ?? 0;
-  const units = Number(amt.replace(/[^\d.]/g, '')) || 0;
-  const rate = a.usd * cryptoSellNgnPerUsd;
-  const left = useLockTimer(30, [sym, amt]);
-  const addr = depositAddress(sym);
-  const next = () => {
-    p.setErr('');
-    if (!(units > 0)) return p.setErr('Enter an amount.');
-    if (units > held + 1e-12) return p.setErr(`You have ${held} ${sym}.`);
-    p.setOpen(true);
-  };
-  return (
-    <Screen title="Sell crypto" footer={mode === 'From wallet' && <Button onClick={next}>Sell for {naira(units * rate, 0)}</Button>}>
-      <CoinPicker value={sym} onChange={setSym} />
-      <Chips options={['From wallet', 'Deposit address'] as ('From wallet' | 'Deposit address')[]} value={mode} onChange={setMode} />
-      {mode === 'From wallet' ? (
-        <>
-          <Field label={`Amount (${sym})`} hint={`In your wallet: ${held} ${sym}`}>
-            <div className="prefix">
-              <input inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0.00" />
-              <button className="max" onClick={() => setAmt(String(held))}>
-                MAX
-              </button>
-            </div>
-          </Field>
-          <div className="quote">
-            <Rows
-              rows={[
-                ['Rate', `${naira(rate, 0)} / ${sym}`],
-                ['You get', <span className="green">{naira(units * rate)}</span>],
-                ['Rate locked for', `${left}s`],
-              ]}
-            />
-          </div>
-          {p.err && <p className="form-err">{p.err}</p>}
-        </>
-      ) : (
-        <>
-          <p className="muted">
-            Send {sym} on <b>{a.network}</b> to your Knock address. It shows in your wallet after network confirmations, then you sell in one tap.
-          </p>
-          <div className="addr-card">
-            <QR text={addr} />
-            <code>{addr}</code>
-            <Button kind="secondary" small onClick={() => copy(addr, 'Address copied')}>
-              <Icon name="copy" size={16} /> Copy address
-            </Button>
-          </div>
-          <Banner tone="warn">Only send {sym} on {a.network}. Other coins or networks sent here can be lost.</Banner>
-          <Field label={`Sandbox: simulate a ${sym} deposit`}>
-            <div className="prefix">
-              <input inputMode="decimal" value={sim} onChange={(e) => setSim(e.target.value.replace(/[^\d.]/g, ''))} placeholder={sym === 'BTC' ? '0.01' : '100'} />
-              <button
-                className="max"
-                onClick={() => {
-                  try {
-                    simulateCryptoDeposit(sym, Number(sim));
-                    toast(`${sym} deposit detected. Confirming…`);
-                    setSim('');
-                    setMode('From wallet');
-                  } catch (e) {
-                    toast((e as Error).message);
-                  }
-                }}
-              >
-                Send
-              </button>
-            </div>
-          </Field>
-        </>
-      )}
-      <PinSheet
-        open={p.open}
-        onClose={() => p.setOpen(false)}
-        summary={
-          <>
-            Sell {units} {sym} for <b>{naira(units * rate)}</b>
-          </>
-        }
-        onOk={() =>
-          p.run(() => {
-            const tx = sellCrypto(sym, units);
-            done(`${sym} sold`, `${naira(tx.amount)} is in your balance.`, tx.id);
-          })
-        }
-      />
-    </Screen>
-  );
-}
-
-/** Decorative QR-style block derived from the address (sandbox; production renders a real QR). */
-function QR({ text }: { text: string }) {
-  const n = 21;
-  let h = 2166136261;
-  const cells: boolean[] = [];
-  for (let i = 0; i < n * n; i++) {
-    h ^= text.charCodeAt(i % text.length) + i;
-    h = Math.imul(h, 16777619) >>> 0;
-    cells.push((h & 3) === 0 || (h & 5) === 1);
-  }
-  const finder = (x: number, y: number) => {
-    for (const [fx, fy] of [
-      [0, 0],
-      [n - 7, 0],
-      [0, n - 7],
-    ]) {
-      const dx = x - fx,
-        dy = y - fy;
-      if (dx >= 0 && dx < 7 && dy >= 0 && dy < 7) return dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4) ? 1 : 0;
-    }
-    return -1;
-  };
-  return (
-    <svg className="qr" viewBox={`0 0 ${n} ${n}`} shapeRendering="crispEdges">
-      {cells.map((c, i) => {
-        const x = i % n,
-          y = Math.floor(i / n);
-        const f = finder(x, y);
-        return (f === 1 || (f === -1 && c)) && <rect key={i} x={x} y={y} width={1} height={1} />;
-      })}
-    </svg>
-  );
-}
 
 // ---------------------------------------------------------------------------
 

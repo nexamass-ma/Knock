@@ -3,15 +3,7 @@
 // operations the Supabase backend will expose, so screens do not change when
 // the real API is wired in.
 import { useSyncExternalStore } from 'react';
-import {
-  bankName,
-  brandById,
-  cardTypeFactor,
-  cryptoBuyNgnPerUsd,
-  cryptoBySymbol,
-  cryptoSellNgnPerUsd,
-  tierRules,
-} from './catalog';
+import { bankName, brandById, cardTypeFactor, currencySymbols, eurUsd, tierRules, usdBuyNgn, usdSellNgn } from './catalog';
 
 export type TxStatus = 'pending' | 'completed' | 'failed';
 export type TxKind =
@@ -21,6 +13,12 @@ export type TxKind =
   | 'crypto_sell'
   | 'crypto_buy'
   | 'crypto_deposit'
+  | 'usd_buy'
+  | 'usd_sell'
+  | 'usd_cashout'
+  | 'usd_onramp'
+  | 'usd_deposit'
+  | 'usd_receive'
   | 'airtime'
   | 'data'
   | 'electricity'
@@ -39,7 +37,11 @@ export type Tx = {
   completeAt?: number;
   details: [string, string][];
   crypto?: { symbol: string; units: number };
+  usd?: number; // signed USD movement on the dollar balance
+  deposit?: { state: DepositState; plan: [DepositState, number][]; credit: 'usd' | 'ngn' };
 };
+
+export type DepositState = 'RECEIVED' | 'PROCESSING' | 'REQUIRES_REVIEW' | 'COMPLETED' | 'FAILED';
 
 export type Notice = { id: string; title: string; body: string; at: number; read: boolean };
 
@@ -52,7 +54,11 @@ export type User = {
   tier: number;
   createdAt: number;
   balance: number; // NGN
-  crypto: Record<string, number>;
+  usd: number; // dollar balance, held as USDT/USDC
+  autoNaira: boolean; // convert received USDT/USDC to Naira on arrival
+  onramps: Onramp[];
+  foreign: Partial<Record<'USD' | 'EUR', ForeignAccount>>;
+  crypto?: Record<string, number>; // legacy sandbox field
   txs: Tx[];
   notices: Notice[];
   accountNumber: string;
@@ -66,7 +72,16 @@ const KEY = 'knock.web.sandbox.v1';
 function load(): DB {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as DB;
+    if (raw) {
+      const d = JSON.parse(raw) as DB;
+      for (const u of Object.values(d.users)) {
+        u.usd ??= round2((u.crypto?.USDT ?? 0) + (u.crypto?.USDC ?? 0));
+        u.autoNaira ??= false;
+        u.onramps ??= [];
+        u.foreign ??= {};
+      }
+      return d;
+    }
   } catch {
     /* fall through to a fresh sandbox */
   }
@@ -119,6 +134,9 @@ async function hash(s: string) {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+export const usd = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const truncCents = (n: number) => Math.floor(n * 100 + 1e-6) / 100;
+
 export const naira = (n: number, dp = 2) =>
   '₦' + n.toLocaleString('en-NG', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 
@@ -141,13 +159,16 @@ export async function signUp(input: { name: string; email: string; phone: string
     tier: 1,
     createdAt: Date.now(),
     balance: 0,
-    crypto: {},
+    usd: 0,
+    autoNaira: false,
+    onramps: [],
+    foreign: {},
     txs: [],
     notices: [
       {
         id: rid('ntc'),
         title: 'Welcome to Knock',
-        body: 'Your Naira account is ready. Deposit by bank transfer, or ask Knock what you want to do.',
+        body: 'Your permanent Naira account number is ready. Transfer from any bank to fund it.',
         at: Date.now(),
         read: false,
       },
@@ -218,29 +239,57 @@ function debit(u: User, amount: number) {
   if (u.balance < amount) throw new Error(`Not enough balance. You have ${naira(u.balance)}.`);
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+function round2(n: number) {
+  return Math.round(n * 100) / 100;
+}
 
-/** Settles pending sandbox items whose time has come (trades under review, crypto confirmations). */
+/** Settles pending sandbox items whose time has come (card reviews, deposits moving through their states, expired transfer accounts). */
 export function tick() {
   const u = db.session ? db.users[db.session] : null;
   if (!u) return;
   const now = Date.now();
-  if (!u.txs.some((t) => t.status === 'pending' && t.completeAt && t.completeAt <= now)) return;
+  const due = (t: Tx) =>
+    t.status === 'pending' &&
+    ((t.deposit && t.deposit.plan.some(([st, at]) => at <= now && rank(st) > rank(t.deposit!.state))) || (!t.deposit && t.completeAt && t.completeAt <= now));
+  const expired = u.onramps.some((o) => o.status === 'ACTIVE' && o.expiresAt <= now);
+  if (!u.txs.some(due) && !expired) return;
   mutate((x) => {
+    x.onramps = x.onramps.map((o) => (o.status === 'ACTIVE' && o.expiresAt <= now ? { ...o, status: 'EXPIRED' } : o));
     x.txs = x.txs.map((t) => {
-      if (t.status !== 'pending' || !t.completeAt || t.completeAt > now) return t;
-      const done = { ...t, status: 'completed' as const };
-      if (t.kind === 'crypto_deposit' && t.crypto) {
-        x.crypto = { ...x.crypto, [t.crypto.symbol]: (x.crypto[t.crypto.symbol] ?? 0) + t.crypto.units };
-        notify(x, `${t.crypto.symbol} received`, `${t.crypto.units} ${t.crypto.symbol} is in your crypto wallet.`);
-      } else {
-        x.balance = round2(x.balance + t.amount);
-        notify(x, t.title + ' paid', `${naira(t.amount)} is in your balance.`);
+      if (!due(t)) return t;
+      if (t.deposit) {
+        const state = [...t.deposit.plan].reverse().find(([, at]) => at <= now)![0];
+        const next: Tx = { ...t, deposit: { ...t.deposit, state } };
+        if (state === 'COMPLETED') {
+          next.status = 'completed';
+          if (t.deposit.credit === 'ngn') {
+            const ngn = round2((t.usd ?? 0) * usdSellNgn);
+            next.amount = ngn;
+            next.usd = undefined;
+            next.details = [...t.details, ['Naira credited', naira(ngn)]];
+            x.balance = round2(x.balance + ngn);
+            notify(x, t.title, `${naira(ngn)} is in your Naira balance.`);
+          } else {
+            x.usd = round2(x.usd + (t.usd ?? 0));
+            notify(x, t.title, `${usd(t.usd ?? 0)} is in your dollar balance.`);
+          }
+        } else if (state === 'FAILED') {
+          next.status = 'failed';
+          notify(x, `${t.title}: failed`, 'Nothing was credited. Contact support if money left your account.');
+        } else if (state === 'REQUIRES_REVIEW') {
+          notify(x, `${t.title}: on hold`, 'We are checking this deposit. We will credit it once the check clears.');
+        }
+        return next;
       }
+      const done = { ...t, status: 'completed' as const };
+      x.balance = round2(x.balance + t.amount);
+      notify(x, t.title + ' paid', `${naira(t.amount)} is in your balance.`);
       return done;
     });
   });
 }
+
+const rank = (s: DepositState) => ['RECEIVED', 'PROCESSING', 'REQUIRES_REVIEW', 'COMPLETED', 'FAILED'].indexOf(s);
 
 // ---------------------------------------------------------------------------
 // Naira wallet (9PSB in production)
@@ -341,95 +390,264 @@ export const giftSendCost = (brandId: string, currency: string, value: number) =
   round2((brandById(brandId).rates[currency] ?? 0) * 1.06 * value);
 
 // ---------------------------------------------------------------------------
-// Crypto (Breet in production)
+// Dollars (Daya in production: USDT/USDC held for the customer, NGN in and out)
+//
+// Every function here maps to a call in the PR #8 customer API:
+//   dollarQuote          -> GET /v1/crypto/onramps/quote, GET /v1/crypto/offramps/quote
+//   buyDollars           -> convert from the Naira wallet at a locked rate
+//   sellDollars          -> sell for Naira. How the Naira reaches the customer is
+//                           still Chanor's decision (Daya NGN payout vs Knock's 9PSB
+//                           wallet), so the destination is one switch: SELL_PAYOUT.
+//   createOnramp         -> POST /v1/crypto/onramps (temporary NGN account)
+//   receiveAddress       -> POST /v1/crypto/addresses (permanent, per asset and chain)
+//   simulate*            -> POST /v1/sandbox/deposits {scenario}
+// Deposits move RECEIVED -> PROCESSING -> COMPLETED / REQUIRES_REVIEW / FAILED, and
+// the balance is credited only on COMPLETED, with the customer amount.
 
-export function cryptoQuote(side: 'buy' | 'sell', symbol: string, ngn: number) {
-  const a = cryptoBySymbol(symbol)!;
-  const rate = side === 'buy' ? cryptoBuyNgnPerUsd : cryptoSellNgnPerUsd;
-  const ngnPerUnit = a.usd * rate;
-  return { ngnPerUnit, units: ngn / ngnPerUnit };
+export type Quote = { id: string; side: 'buy' | 'sell'; rate: number; ngn: number; usd: number; fee: number; expiresAt: number };
+
+const quoteSeconds = 30;
+
+/** Locked-rate preview. `amount` is NGN for buy and USD for sell. */
+export function dollarQuote(side: 'buy' | 'sell', amount: number): Quote {
+  const rate = side === 'buy' ? usdBuyNgn : usdSellNgn;
+  const fee = 0; // Knock's own fee: decision pending (Daya developer_fee vs Knock schedule).
+  const ngn = side === 'buy' ? amount : round2(amount * rate);
+  const usd = side === 'buy' ? truncCents(amount / rate) : amount;
+  return { id: rid('rate'), side, rate, ngn, usd, fee, expiresAt: Date.now() + quoteSeconds * 1000 };
 }
 
-export function buyCrypto(symbol: string, ngn: number) {
-  const a = cryptoBySymbol(symbol);
-  if (!a) throw new Error('Pick a coin.');
-  const q = cryptoQuote('buy', a.symbol, ngn);
-  const units = Number(q.units.toFixed(a.decimals));
+function checkQuote(q: Quote) {
+  if (Date.now() > q.expiresAt) throw new Error('That rate has expired. Get a new rate and try again.');
+}
+
+export function buyDollars(q: Quote) {
+  checkQuote(q);
+  if (q.ngn < 1000) throw new Error('The minimum is ₦1,000.');
   let tx!: Tx;
   mutate((u) => {
-    debit(u, ngn);
-    u.crypto = { ...u.crypto, [a.symbol]: round8((u.crypto[a.symbol] ?? 0) + units) };
+    debit(u, q.ngn);
+    u.usd = round2(u.usd + q.usd);
     tx = addTx(u, {
-      kind: 'crypto_buy',
-      title: `Bought ${a.symbol}`,
-      amount: -ngn,
+      kind: 'usd_buy',
+      title: 'Bought dollars',
+      amount: -q.ngn,
+      usd: q.usd,
       status: 'completed',
-      crypto: { symbol: a.symbol, units },
       details: [
-        ['You got', `${units} ${a.symbol}`],
-        ['Price', `${naira(q.ngnPerUnit, 0)} per ${a.symbol}`],
+        ['You paid', naira(q.ngn)],
+        ['You got', usd(q.usd)],
+        ['Rate', `${naira(q.rate)} per $1`],
+        ['Fee', naira(q.fee)],
       ],
     });
   });
   return tx;
 }
 
-export function sellCrypto(symbol: string, units: number) {
-  const a = cryptoBySymbol(symbol);
-  if (!a) throw new Error('Pick a coin.');
-  if (!(units > 0)) throw new Error('Enter an amount above zero.');
-  const rate = a.usd * cryptoSellNgnPerUsd;
-  const payout = round2(units * rate);
+/** Where sell proceeds go. Change here once the payout decision is made. */
+export const SELL_PAYOUT: 'naira_balance' | 'bank' = 'naira_balance';
+
+export function sellDollars(q: Quote, to?: { bank: string; account: string }) {
+  checkQuote(q);
+  if (q.usd < 1) throw new Error('The minimum is $1.');
   let tx!: Tx;
   mutate((u) => {
-    if ((u.crypto[a.symbol] ?? 0) + 1e-12 < units) throw new Error(`You have ${u.crypto[a.symbol] ?? 0} ${a.symbol}.`);
-    u.crypto = { ...u.crypto, [a.symbol]: round8((u.crypto[a.symbol] ?? 0) - units) };
+    if (u.usd + 1e-9 < q.usd) throw new Error(`Not enough dollars. You have ${usd(u.usd)}.`);
+    if (to) {
+      if (!tierRules[u.tier]?.canWithdraw) throw new Error('Verify your BVN and NIN (Tier 2) to cash out to a bank.');
+      if (!/^\d{10}$/.test(to.account)) throw new Error('Account numbers are 10 digits.');
+    }
+    u.usd = round2(u.usd - q.usd);
     tx = addTx(u, {
-      kind: 'crypto_sell',
-      title: `Sold ${a.symbol}`,
-      amount: payout,
+      kind: to ? 'usd_cashout' : 'usd_sell',
+      title: to ? `Cash out to ${bankName(to.bank)}` : 'Sold dollars',
+      amount: to ? 0 : q.ngn,
+      usd: -q.usd,
       status: 'completed',
-      crypto: { symbol: a.symbol, units },
       details: [
-        ['You sold', `${units} ${a.symbol}`],
-        ['Price', `${naira(rate, 0)} per ${a.symbol}`],
+        ['You sold', usd(q.usd)],
+        [to ? 'Sent to bank' : 'You got', naira(q.ngn)],
+        ['Rate', `${naira(q.rate)} per $1`],
+        ...(to ? ([['Bank', `${bankName(to.bank)} · ${to.account}`]] as [string, string][]) : []),
       ],
     });
   });
   return tx;
 }
 
-export function simulateCryptoDeposit(symbol: string, units: number) {
-  const a = cryptoBySymbol(symbol)!;
-  if (!(units > 0)) throw new Error('Enter an amount above zero.');
+// --- Buy by bank transfer (temporary Naira account with a fresh rate) ------
+
+export type Onramp = {
+  id: string;
+  asset: 'USDT' | 'USDC';
+  requestNgn: number;
+  payNgn: number; // Daya's response amount, shown verbatim (includes the collection charge)
+  usd: number;
+  rate: number;
+  bank: string;
+  accountNumber: string;
+  accountName: string;
+  status: 'ACTIVE' | 'PAID' | 'EXPIRED';
+  expiresAt: number;
+  at: number;
+  txId?: string;
+};
+
+export function createOnramp(amountNgn: number, asset: 'USDT' | 'USDC') {
+  if (!(amountNgn >= 5000)) throw new Error('The minimum for a bank transfer buy is ₦5,000.');
+  if (amountNgn > 5_000_000) throw new Error('The maximum for one transfer is ₦5,000,000.');
+  const charge = Math.min(Math.round(amountNgn * 0.005), 1000);
+  let o!: Onramp;
   mutate((u) => {
-    addTx(u, {
-      kind: 'crypto_deposit',
-      title: `${a.symbol} deposit`,
+    o = {
+      id: rid('onr'),
+      asset,
+      requestNgn: amountNgn,
+      payNgn: amountNgn + charge,
+      usd: truncCents(amountNgn / usdBuyNgn),
+      rate: usdBuyNgn,
+      bank: 'Sandbox Bank',
+      accountNumber: '99' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'),
+      accountName: `KNOCK / ${u.name.toUpperCase()}`,
+      status: 'ACTIVE',
+      expiresAt: Date.now() + 30 * 60_000,
+      at: Date.now(),
+    };
+    u.onramps = [o, ...u.onramps].slice(0, 20);
+  });
+  return o;
+}
+
+export function cancelOnramp(id: string) {
+  mutate((u) => (u.onramps = u.onramps.map((o) => (o.id === id && o.status === 'ACTIVE' ? { ...o, status: 'EXPIRED' } : o))));
+}
+
+export type Scenario = 'COMPLETED' | 'REQUIRES_REVIEW' | 'FAILED';
+
+function plan(scenario: Scenario): [DepositState, number][] {
+  const now = Date.now();
+  return [
+    ['RECEIVED', now],
+    ['PROCESSING', now + 3000],
+    [scenario, now + 7000],
+  ];
+}
+
+export function simulateOnrampPayment(id: string, scenario: Scenario = 'COMPLETED') {
+  let tx!: Tx;
+  mutate((u) => {
+    const o = u.onramps.find((x) => x.id === id);
+    if (!o || o.status !== 'ACTIVE' || Date.now() > o.expiresAt) throw new Error('This account has closed. Start a new buy.');
+    tx = addTx(u, {
+      kind: 'usd_onramp',
+      title: `Bought ${o.asset} by transfer`,
       amount: 0,
+      usd: o.usd,
       status: 'pending',
-      completeAt: Date.now() + 6_000,
-      crypto: { symbol: a.symbol, units },
+      deposit: { state: 'RECEIVED', plan: plan(scenario), credit: 'usd' },
       details: [
-        ['Network', a.network],
-        ['Confirmations', 'Sandbox confirms in about 6 seconds'],
+        ['You sent', naira(o.payNgn)],
+        ['You get', usd(o.usd)],
+        ['Rate', `${naira(o.rate)} per $1`],
+        ['Paid into', `${o.accountNumber} · ${o.bank}`],
       ],
     });
+    u.onramps = u.onramps.map((x) => (x.id === id ? { ...x, status: 'PAID', txId: tx.id } : x));
   });
+  return tx;
 }
 
-export function depositAddress(symbol: string) {
+// --- Receive USDT / USDC -----------------------------------------------------
+
+export const stableChains: Record<'USDT' | 'USDC', string[]> = {
+  USDC: ['Ethereum', 'Base'],
+  USDT: ['Tron', 'Ethereum'],
+};
+
+export function receiveAddress(asset: string, chain: string) {
   const email = db.session ?? 'guest';
   let h = 0;
-  for (const c of email + symbol) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  for (const c of email + asset + chain) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const hex = (h.toString(16) + 'a9f3c2e1b7d4085f6').repeat(3);
-  if (symbol === 'BTC') return 'bc1q' + hex.slice(0, 38);
-  if (symbol === 'SOL') return '7Kn' + hex.toUpperCase().slice(0, 41);
-  if (symbol === 'USDT') return 'TKn' + hex.slice(0, 31);
-  return '0x' + hex.slice(0, 40);
+  return chain === 'Tron' ? 'TKn' + hex.slice(0, 31) : '0x' + hex.slice(0, 40);
 }
 
-const round8 = (n: number) => Math.round(n * 1e8) / 1e8;
+export function setAutoNaira(on: boolean) {
+  mutate((u) => (u.autoNaira = on));
+}
+
+export function simulateStableDeposit(asset: 'USDT' | 'USDC', chain: string, amount: number, scenario: Scenario = 'COMPLETED') {
+  if (!(amount >= 1)) throw new Error('Send at least $1.');
+  mutate((u) => {
+    const toNaira = u.autoNaira;
+    addTx(u, {
+      kind: 'usd_deposit',
+      title: `${asset} received${toNaira ? ' as Naira' : ''}`,
+      amount: 0,
+      usd: amount,
+      status: 'pending',
+      deposit: { state: 'RECEIVED', plan: plan(scenario), credit: toNaira ? 'ngn' : 'usd' },
+      details: [
+        ['Asset', `${asset} on ${chain}`],
+        ['Amount', usd(amount)],
+        ...(toNaira ? ([['Converts at', `${naira(usdSellNgn)} per $1`]] as [string, string][]) : []),
+      ],
+    });
+  });
+}
+
+// --- USD and EUR receiving accounts (verified users) ------------------------
+
+export type ForeignAccount = { currency: 'USD' | 'EUR'; rows: [string, string][]; at: number };
+
+export function openForeignAccount(currency: 'USD' | 'EUR') {
+  mutate((u) => {
+    if (u.tier < 2) throw new Error('Verify your BVN and NIN (Tier 2) to open a USD or EUR account.');
+    if (u.foreign[currency]) return;
+    const n = String(Math.floor(Math.random() * 1e10)).padStart(10, '0');
+    const rows: [string, string][] =
+      currency === 'USD'
+        ? [
+            ['Account name', u.name],
+            ['Account number', n],
+            ['Routing number (ACH)', '110000000'],
+            ['Bank', 'Sandbox Bank, N.A.'],
+            ['Account type', 'Checking'],
+          ]
+        : [
+            ['Account name', u.name],
+            ['IBAN', `GB00 SAND ${n.slice(0, 4)} ${n.slice(4, 8)} ${n.slice(8)}00 00`],
+            ['BIC / SWIFT', 'SANDGB2L'],
+            ['Bank', 'Sandbox Bank Europe'],
+          ];
+    u.foreign = { ...u.foreign, [currency]: { currency, rows, at: Date.now() } };
+    notify(u, `Your ${currency} account is ready`, `Share it to get paid in ${currency}. Money lands in your dollar balance.`, true);
+  });
+}
+
+export function simulateForeignPayment(currency: 'USD' | 'EUR', amount: number) {
+  if (!(amount >= 1)) throw new Error('Enter at least 1.');
+  const credit = currency === 'EUR' ? truncCents(amount * eurUsd) : amount;
+  mutate((u) => {
+    if (!u.foreign[currency]) throw new Error(`Open your ${currency} account first.`);
+    addTx(u, {
+      kind: 'usd_receive',
+      title: `${currency} payment received`,
+      amount: 0,
+      usd: credit,
+      status: 'pending',
+      deposit: { state: 'RECEIVED', plan: plan('COMPLETED'), credit: 'usd' },
+      details: [
+        ['From', 'Sandbox Payer Inc.'],
+        ['Amount', `${currencySymbols[currency]}${amount.toFixed(2)}`],
+        ...(currency === 'EUR' ? ([['Converted at', `$${eurUsd} per €1`]] as [string, string][]) : []),
+        ['You get', usd(credit)],
+      ],
+    });
+  });
+}
+
 
 // ---------------------------------------------------------------------------
 // Bills

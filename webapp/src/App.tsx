@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { push, reset, Route, useHomeTick, useStack } from './lib/nav';
+import { reset, Route, useHomeTick, useStack } from './lib/nav';
 import { logOut, tick, useMe, User } from './lib/store';
-import { Assistant } from './screens/Assistant';
 import { CreatePin, LogIn, SignUp, Welcome } from './screens/Auth';
 import { Deposit, Done, Notifications, Profile, Support, TxDetail, Verify, Withdraw } from './screens/Money';
 import { History, Home, Me, Trade } from './screens/Tabs';
-import { Bill, BillsHub, BuyCrypto, Rates, SellCrypto, SellGift, SendGift } from './screens/TradeFlows';
+import { BuyByTransfer, BuyDollars, DollarsTab, Foreign, Receive, SellDollars } from './screens/Dollars';
+import { Bill, BillsHub, Rates, SellGift, SendGift } from './screens/TradeFlows';
 import { Mark, toast, ToastHost } from './ui/kit';
 import { Icon } from './ui/Icon';
 
-type Tab = 'home' | 'trade' | 'history' | 'me';
+type Tab = 'home' | 'dollars' | 'trade' | 'history' | 'me';
 
 export function App() {
   const me = useMe();
@@ -66,10 +66,10 @@ function Signed({ me, onLogout }: { me: User; onLogout: () => void }) {
     setTab(t);
     document.querySelector('.tab-scroll')?.scrollTo(0, 0);
   };
-  const items: [Tab | 'ask', string, string][] = [
+  const items: [Tab, string, string][] = [
     ['home', 'home', 'Home'],
+    ['dollars', 'dollar', 'Dollars'],
     ['trade', 'trade', 'Trade'],
-    ['ask', 'chat', 'Ask Knock'],
     ['history', 'history', 'History'],
     ['me', 'user', 'Me'],
   ];
@@ -80,23 +80,14 @@ function Signed({ me, onLogout }: { me: User; onLogout: () => void }) {
           <Mark size={28} /> <b>Knock</b>
         </a>
       )}
-      {items.map(([t, icon, label]) =>
-        t === 'ask' ? (
-          <button key={t} className={`nav-ask${top?.name === 'assistant' ? ' on' : ''}`} onClick={() => (top?.name === 'assistant' ? undefined : push('assistant'))}>
-            <span>
-              <Icon name={icon} size={20} />
-            </span>
-            {label}
-          </button>
-        ) : (
-          <button key={t} className={t === tab && !top ? 'on' : ''} onClick={() => pick(t)} aria-current={t === tab ? 'page' : undefined}>
-            <span>
-              <Icon name={icon} size={22} />
-            </span>
-            {label}
-          </button>
-        ),
-      )}
+      {items.map(([t, icon, label]) => (
+        <button key={t} className={t === tab && !top ? 'on' : ''} onClick={() => pick(t)} aria-current={t === tab ? 'page' : undefined}>
+          <span>
+            <Icon name={icon} size={22} />
+          </span>
+          {label}
+        </button>
+      ))}
     </nav>
   );
   return (
@@ -106,7 +97,8 @@ function Signed({ me, onLogout }: { me: User; onLogout: () => void }) {
         <div className="tabs-layer" hidden={!!top}>
           <div className="tab-scroll">
             {tab === 'home' && <Home me={me} />}
-            {tab === 'trade' && <Trade me={me} />}
+            {tab === 'dollars' && <DollarsTab me={me} />}
+            {tab === 'trade' && <Trade />}
             {tab === 'history' && <History me={me} />}
             {tab === 'me' && <Me me={me} onLogout={onLogout} />}
           </div>
@@ -141,18 +133,24 @@ function StackScreen({ route, me }: { route: Route; me: User }) {
       return <Profile me={me} />;
     case 'support':
       return <Support />;
-    case 'assistant':
-      return <Assistant me={me} />;
     case 'sellGift':
       return <SellGift initialBrand={p.brand} initialCurrency={p.currency} initialFace={p.face} />;
     case 'sendGift':
       return <SendGift me={me} initialBrand={p.brand} />;
     case 'rates':
       return <Rates />;
-    case 'buyCrypto':
-      return <BuyCrypto me={me} initial={p.symbol} />;
-    case 'sellCrypto':
-      return <SellCrypto me={me} initial={p.symbol} />;
+    case 'buyDollars':
+      return <BuyDollars me={me} />;
+    case 'sellDollars':
+      return <SellDollars me={me} />;
+    case 'cashout':
+      return <SellDollars me={me} cashout />;
+    case 'buyTransfer':
+      return <BuyByTransfer me={me} id={p.id} />;
+    case 'receive':
+      return <Receive me={me} />;
+    case 'foreign':
+      return <Foreign me={me} />;
     case 'billsHub':
       return <BillsHub />;
     case 'bill':

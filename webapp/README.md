@@ -6,27 +6,38 @@ Home screen" to get a full-screen app with the Knock icon.
 
 **Sandbox only.** Accounts, balances and transactions live in the browser's
 localStorage (`src/lib/store.ts`). No real money moves and nothing reaches
-9PSB, Breet or a bill aggregator yet.
+9PSB, Daya or a bill aggregator yet.
 
 ## Routes
 
 - `/` public website (hero, how it works, features, security, Knock Business, FAQ, footer). Sign up / Log in go to the app.
 - `/app` the app (`/app?start=signup` or `?start=login` opens that form). The installed PWA starts here.
 
-## Flows (same as the Flutter app)
+## Flows
 
-- Welcome slides, sign up, log in, 4-digit transaction PIN
-- Home: one Naira balance (no crypto rates, no chart), Deposit / Withdraw / Crypto,
-  9PSB account strip, promo slides, KYC prompt, quick actions, recent activity
-- Knock AI chat (floating button): understands requests like "Buy ₦1,000 MTN
-  airtime" or "Buy ₦20,000 of USDT", prices them with the same quote
-  functions as the screens, and nothing moves until the customer approves with
-  their PIN. Intent matching is rule-based in the browser for now.
-- Deposit (9PSB virtual account, sandbox transfer), Withdraw (Tier 2 only)
-- Sell gift card (photo or e-code, reviewed then paid), send a gift card
-- Buy crypto, sell crypto (from wallet or via deposit address), rates
+- Welcome, sign up, log in, 4-digit transaction PIN
+- Home: one balance at a time (Naira / Dollars switch), Add money / Withdraw,
+  permanent 9PSB account number, KYC prompt, quick actions, recent activity
+- Tabs: Home, Dollars, Trade, History, Me (left sidebar on desktop). Knock is not
+  chat-based; the old "Ask Knock" assistant is removed.
+- Dollars (Daya in production, see `docs/DAYA_INTEGRATION.md` on PR #8):
+  - dollar balance held as USDT/USDC
+  - instant buy (from Naira) and sell, with a locked-rate quote and a 30 s countdown;
+    an expired rate must be refreshed before the PIN step
+  - buy by bank transfer: temporary NGN account, Daya's exact response amount
+    (includes the collection charge), shown only while the window is open
+  - receive USDT/USDC on a permanent address, optionally converted to Naira on arrival
+  - USD and EUR receiving accounts for Tier 2 customers
+  - cash out to a bank (Tier 2)
+  - deposits move Received, Processing, then Completed / On review / Failed, and
+    are credited only on Completed. The sandbox lets you pick the outcome.
+  - Open decisions: how sell proceeds reach Naira (`SELL_PAYOUT` in store.ts) and
+    Knock's fee source (quote `fee`, currently 0)
+- Deposit (9PSB account, sandbox transfer), Withdraw (Tier 2 only)
+- Sell gift card (photo or e-code, reviewed then paid), send a gift card, rates
 - Airtime, data, electricity, cable TV, betting
 - History with filters, receipts, notifications, KYC (BVN + NIN to Tier 2), profile
+- Me links to Knock Business (stablecoin collection with Naira payouts)
 
 No admin or staff screens live here (admin is the separate Knock Admin app).
 
@@ -46,5 +57,4 @@ Vercel project with root directory `webapp` (config in `vercel.json`).
 ## Next: real backend
 
 Swap the functions in `src/lib/store.ts` for calls to the Supabase backend in
-`backend/` (same operation names), and `parse()` in
-`src/screens/Assistant.tsx` for the backend assistant endpoint.
+`backend/` (same operation names). The dollar functions list the PR #8 endpoint each one maps to.

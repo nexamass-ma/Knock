@@ -12,11 +12,11 @@ export function Welcome({ go }: { go: (s: 'signup' | 'login') => void }) {
       </a>
       <div className="welcome-stage">
         <h1>
-          Your money.
+          Money moves.
           <br />
-          One conversation.
+          Make yours count.
         </h1>
-        <p>Sell gift cards and crypto, pay bills and hold Naira by telling Knock what you want. You approve every move with your PIN.</p>
+        <p>Save in dollars, buy and sell at a locked rate, get paid from abroad, sell gift cards and pay bills. Your PIN approves every move.</p>
       </div>
       <div className="welcome-actions">
         <Button onClick={() => go('signup')}>Create account</Button>

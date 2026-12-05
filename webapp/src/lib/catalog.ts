@@ -50,6 +50,11 @@ export const cryptoBySymbol = (s: string) => cryptoAssets.find((a) => a.symbol =
 export const cryptoBuyNgnPerUsd = 1585;
 export const cryptoSellNgnPerUsd = 1535;
 
+/** Dollar balance rates (sandbox). In production each quote comes from Daya with a rate_id. */
+export const usdBuyNgn = cryptoBuyNgnPerUsd;
+export const usdSellNgn = cryptoSellNgnPerUsd;
+export const eurUsd = 1.08;
+
 export type Plan = { id: string; name: string; price: number; detail?: string };
 export type Biller = { id: string; name: string; color?: string; plans?: Plan[] };
 

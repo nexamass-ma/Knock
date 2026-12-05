@@ -4,6 +4,8 @@ import { goHome, push, replace, reset } from '../lib/nav';
 import { markNoticesRead, naira, simulateDeposit, User, verifyIdentity, withdraw } from '../lib/store';
 import { Avatar, Banner, Button, copy, Empty, Field, fmtInput, parseAmount, PinSheet, Rows, Screen, toast } from '../ui/kit';
 import { Icon } from '../ui/Icon';
+import { DepositSteps } from './Dollars';
+import { txAmount, txStatus } from './Tabs';
 
 export function Deposit({ me }: { me: User }) {
   const [amt, setAmt] = useState('');
@@ -160,11 +162,10 @@ export function TxDetail({ me, id }: { me: User; id: string }) {
       }
     >
       <div className="receipt">
-        <span className={`st st-${t.status}`}>{t.status === 'pending' ? 'Pending' : t.status === 'failed' ? 'Failed' : 'Successful'}</span>
-        <div className="receipt-amt">
-          {t.kind === 'crypto_deposit' && t.crypto ? `${t.crypto.units} ${t.crypto.symbol}` : (t.amount > 0 ? '+' : t.amount < 0 ? '−' : '') + naira(Math.abs(t.amount))}
-        </div>
+        <span className={`st st-${t.status}`}>{txStatus(t)}</span>
+        <div className="receipt-amt">{txAmount(t)}</div>
         <p>{t.title}</p>
+        <DepositSteps tx={t} />
         <Rows
           rows={[
             ...t.details,
@@ -178,7 +179,9 @@ export function TxDetail({ me, id }: { me: User; id: string }) {
           ]}
         />
       </div>
-      {t.status === 'pending' && <Banner>We'll notify you the moment this completes.</Banner>}
+      {t.status === 'pending' && (
+        <Banner>{t.deposit?.state === 'REQUIRES_REVIEW' ? 'This deposit is on review. We credit it once the check clears and let you know.' : "We'll notify you the moment this completes."}</Banner>
+      )}
       <Button kind="ghost" onClick={() => push('support')}>
         Report a problem
       </Button>
@@ -251,7 +254,7 @@ export function Verify({ me }: { me: User }) {
           onClick={() => {
             try {
               verifyIdentity(bvn, nin);
-              done('You are verified', 'Tier 2 is on. Withdrawals and higher limits are unlocked.');
+              done('You are verified', 'Tier 2 is on. Withdrawals, USD and EUR accounts and higher limits are unlocked.');
             } catch (e) {
               setErr((e as Error).message);
             }
@@ -351,10 +354,11 @@ export function Support() {
       <div className="list-card">
         {(
           [
-            ['chat', 'Chat with Knock', 'Ask anything, any time', () => push('assistant')],
+            ['phone', 'WhatsApp or call us', '+44 7575 895007', () => window.open('https://wa.me/447575895007', '_blank', 'noopener')],
             ['help', 'How long do gift card trades take?', 'Most cards are reviewed in 5 to 15 minutes.', null],
             ['help', 'Why can’t I withdraw?', 'Withdrawals open at Tier 2 after BVN and NIN checks.', () => push('verify')],
-            ['help', 'Is my money safe?', 'Naira is held with our licensed banking partner, 9PSB.', null],
+            ['help', 'Is my money safe?', 'Naira is held with our banking partner, 9PSB. Dollars are held as USDT and USDC with our stablecoin partner.', null],
+            ['help', 'Why is my deposit on review?', 'Some deposits need a quick check before we credit them. We notify you when it clears.', null],
           ] as [string, string, string, (() => void) | null][]
         ).map(([i, t, s, fn]) => (
           <button key={t} className="list-item" onClick={() => (fn ? fn() : toast(s))}>

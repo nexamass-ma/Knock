@@ -181,8 +181,8 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
   );
 }
 
-export function Mark({ size = 28, white }: { size?: number; white?: boolean }) {
-  return <img src={white ? '/knock_mark_white.png' : '/knock_mark.png'} width={size} height={size} alt="" />;
+export function Mark({ size = 28 }: { size?: number }) {
+  return <img className="mark" src="/knock_mark.svg" width={size} height={size} alt="" />;
 }
 
 export function Empty({ icon, title, body }: { icon: string; title: string; body: string }) {
