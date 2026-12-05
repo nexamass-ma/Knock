@@ -2022,3 +2022,40 @@ a {
 .site-foot p {
   opacity: 0.8;
 }
+#referral {
+  align-items: center;
+}
+#referral .kicker {
+  align-self: center;
+}
+.ref-art {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: var(--orange-t);
+  display: grid;
+  place-items: center;
+  margin: 6px 0;
+}
+.ref-coin {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--grad);
+  color: #fff;
+  font-weight: 800;
+  font-size: 26px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 10px 20px rgba(0, 177, 64, 0.3);
+}
+.support-cta a.btn {
+  text-decoration: none;
+}
+.site-sec {
+  scroll-margin-top: 62px;
+}

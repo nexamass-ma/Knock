@@ -50,6 +50,7 @@ export function Landing() {
           <a onClick={() => jump('how')}>How it works</a>
           <a onClick={() => jump('features')}>Features</a>
           <a onClick={() => jump('security')}>Security</a>
+          <a onClick={() => jump('referral')}>Referral</a>
           <a onClick={() => jump('faq')}>FAQ</a>
           <a href="https://knock-business.vercel.app">Knock Business</a>
           <button className="btn btn-primary" onClick={() => go(me ? undefined : 'signup')}>
@@ -151,6 +152,22 @@ export function Landing() {
         </div>
       </section>
 
+      <section className="site-sec alt" id="referral">
+        <span className="kicker">Referral</span>
+        <div className="ref-art">
+          <span className="ref-coin">₦</span>
+          <Icon name="gift" size={34} className="orange" />
+        </div>
+        <h2 className="center">Refer friends and earn ₦5,000</h2>
+        <p className="lead center">
+          Invite a friend to Knock. When their completed trades pass $500, you get ₦5,000. New here? You also get a ₦100 bonus after your first completed trade.
+        </p>
+        <button className="btn btn-primary" onClick={() => go(me ? undefined : 'signup')}>
+          {me ? 'Open the app' : 'Join and start earning'}
+        </button>
+        <small className="tiny">Rewards are added to your bonus balance. Terms apply.</small>
+      </section>
+
       <section className="site-biz">
         <div>
           <span className="kicker light">For business</span>
@@ -179,9 +196,9 @@ export function Landing() {
         <div className="support-cta">
           <Icon name="help" className="green" />
           <span>Need more help?</span>
-          <button className="btn btn-sm btn-primary" onClick={() => go(me ? undefined : 'signup')}>
-            {me ? 'Ask Knock' : 'Get started'}
-          </button>
+          <a className="btn btn-sm btn-primary" href="https://wa.me/447575895007" target="_blank" rel="noopener noreferrer">
+            Contact us
+          </a>
         </div>
       </section>
 
@@ -200,6 +217,7 @@ export function Landing() {
             <a onClick={() => jump('how')}>How it works</a>
             <a onClick={() => jump('features')}>Features</a>
             <a onClick={() => jump('security')}>Security</a>
+            <a onClick={() => jump('referral')}>Referral</a>
             <a onClick={() => jump('faq')}>FAQ</a>
           </div>
           <div>
@@ -209,6 +227,7 @@ export function Landing() {
             <a href="https://knock-business.vercel.app">Knock Business</a>
           </div>
         </div>
+        <p>Support: +44 7575 895007 (phone and WhatsApp)</p>
         <p>Preview site running on a sandbox. No real money moves here.</p>
         <p>© {new Date().getFullYear()} Knock. Built in Nigeria.</p>
       </footer>
