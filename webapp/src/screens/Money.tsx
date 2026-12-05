@@ -6,6 +6,8 @@ import { Avatar, Banner, Button, copy, Empty, Field, fmtInput, parseAmount, PinS
 import { Icon } from '../ui/Icon';
 import { DepositSteps } from './Dollars';
 import { txAmount, txStatus } from './Tabs';
+import { shareReceiptImage } from './More';
+import { SUPPORT_PHONE, SUPPORT_TEL, WHATSAPP } from './Legal';
 
 export function Deposit({ me }: { me: User }) {
   const [amt, setAmt] = useState('');
@@ -147,11 +149,7 @@ export function Done({ params }: { params: Record<string, string> }) {
 export function TxDetail({ me, id }: { me: User; id: string }) {
   const t = me.txs.find((x) => x.id === id);
   if (!t) return <Screen title="Transaction">Not found.</Screen>;
-  const share = () => {
-    const text = `Knock receipt\n${t.title}\n${naira(t.amount)}\nRef ${t.ref}\n${new Date(t.at).toLocaleString('en-NG')}`;
-    if (navigator.share) navigator.share({ title: 'Knock receipt', text }).catch(() => {});
-    else copy(text, 'Receipt copied');
-  };
+  const share = () => void shareReceiptImage(t, txAmount(t), txStatus(t));
   return (
     <Screen
       title="Receipt"
@@ -182,6 +180,9 @@ export function TxDetail({ me, id }: { me: User; id: string }) {
       {t.status === 'pending' && (
         <Banner>{t.deposit?.state === 'REQUIRES_REVIEW' ? 'This deposit is on review. We credit it once the check clears and let you know.' : "We'll notify you the moment this completes."}</Banner>
       )}
+      <Button kind="secondary" onClick={share}>
+        <Icon name="share" size={18} /> Share receipt
+      </Button>
       <Button kind="ghost" onClick={() => push('support')}>
         Report a problem
       </Button>
@@ -242,7 +243,13 @@ export function Verify({ me }: { me: User }) {
   if (me.tier >= 2)
     return (
       <Screen title="Verification">
-        <Empty icon="shield" title={`You're on Tier ${me.tier}`} body="Your identity is verified. Withdrawals and higher limits are unlocked." />
+        <Empty icon="shield" title={`You're on Tier ${me.tier}`} body={me.tier >= 3 ? 'Your identity and address are verified. You have the highest limits.' : 'Your identity is verified. Withdrawals and higher limits are unlocked.'} />
+        {me.tier < 3 &&
+          (me.kyc3?.status === 'review' ? (
+            <Banner>We're checking your proof of address. We'll let you know when Tier 3 is on.</Banner>
+          ) : (
+            <Button onClick={() => push('tier3')}>Upgrade to Tier 3</Button>
+          ))}
         <TierTable tier={me.tier} />
       </Screen>
     );
@@ -354,7 +361,8 @@ export function Support() {
       <div className="list-card">
         {(
           [
-            ['phone', 'WhatsApp or call us', '+44 7575 895007', () => window.open('https://wa.me/447575895007', '_blank', 'noopener')],
+            ['chat', 'Chat with support', 'Chat us directly on WhatsApp', () => window.open(WHATSAPP, '_blank', 'noopener')],
+            ['phone', 'Call us (UK)', SUPPORT_PHONE, () => (window.location.href = SUPPORT_TEL)],
             ['help', 'Why can’t I withdraw?', 'Withdrawals open at Tier 2 after BVN and NIN checks.', () => push('verify')],
             ['help', 'Is my money safe?', 'Naira is held with our banking partner, 9PSB. Dollars are held as USDT and USDC with our stablecoin partner.', null],
             ['help', 'Why is my deposit on review?', 'Some deposits need a quick check before we credit them. We notify you when it clears.', null],
@@ -369,6 +377,24 @@ export function Support() {
               <small>{s}</small>
             </span>
           </button>
+        ))}
+      </div>
+      <h2 className="sec">Legal</h2>
+      <div className="list-card">
+        {(
+          [
+            ['/privacy', 'Privacy Policy'],
+            ['/terms', 'Terms of Service'],
+            ['/risk', 'Risk Disclosure'],
+            ['/cookies', 'Cookie Policy'],
+          ] as const
+        ).map(([href, label]) => (
+          <a key={href} className="list-item" href={href}>
+            <span className="li-main">
+              <b>{label}</b>
+            </span>
+            <Icon name="chevron" size={18} />
+          </a>
         ))}
       </div>
     </Screen>

@@ -15,9 +15,9 @@ const greeting = () => {
 
 const actions: [string, string, string, Record<string, string>?][] = [
   ['dollar', 'Buy dollars', 'buyDollars'],
+  ['send', 'Send money', 'send'],
   ['download', 'Receive USDT', 'receive'],
   ['globe', 'USD account', 'foreign'],
-  ['arrowUpRight', 'Cash out', 'cashout'],
   ['phone', 'Airtime', 'bill', { kind: 'airtime' }],
   ['wifi', 'Data', 'bill', { kind: 'data' }],
   ['bolt', 'Electricity', 'bill', { kind: 'electricity' }],
@@ -74,8 +74,8 @@ export function Home({ me }: { me: User }) {
           <button className="ba-main" onClick={() => push(dollars ? 'buyDollars' : 'deposit')}>
             <Icon name="plus" size={18} /> {dollars ? 'Buy' : 'Add money'}
           </button>
-          <button className="ba-alt" onClick={() => push(dollars ? 'sellDollars' : 'withdraw')}>
-            <Icon name="arrowUpRight" size={18} /> {dollars ? 'Sell' : 'Withdraw'}
+          <button className="ba-alt" onClick={() => push(dollars ? 'sellDollars' : 'send')}>
+            <Icon name={dollars ? 'arrowUpRight' : 'send'} size={18} /> {dollars ? 'Sell' : 'Send'}
           </button>
         </div>
       </section>
@@ -142,6 +142,9 @@ const txIcon: Record<string, string> = {
   cable: 'tv',
   betting: 'ball',
   gift_send: 'gift',
+  transfer_out: 'send',
+  transfer_in: 'arrowDownLeft',
+  reward: 'sparkle',
 };
 
 const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '');
@@ -210,21 +213,73 @@ export function Trade() {
 }
 
 const filters = ['All', 'Money in', 'Money out', 'Pending'] as const;
+const periods = ['Any time', 'Today', '7 days', '30 days', '90 days'] as const;
+const periodMs: Record<string, number> = { Today: 0, '7 days': 7, '30 days': 30, '90 days': 90 };
 
 export function History({ me }: { me: User }) {
   const [f, setF] = useState<(typeof filters)[number]>('All');
-  const txs = me.txs.filter((t) => (f === 'All' ? true : f === 'Money in' ? t.amount > 0 : f === 'Money out' ? t.amount < 0 : t.status === 'pending'));
+  const [period, setPeriod] = useState<(typeof periods)[number]>('Any time');
+  const [q, setQ] = useState('');
+  const since = (() => {
+    if (period === 'Any time') return 0;
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.getTime() - periodMs[period] * 86_400_000;
+  })();
+  const needle = q.trim().toLowerCase();
+  const txs = me.txs.filter(
+    (t) =>
+      (f === 'All' ? true : f === 'Money in' ? (t.usd ?? t.amount) > 0 : f === 'Money out' ? (t.usd ?? t.amount) < 0 : t.status === 'pending') &&
+      t.at >= since &&
+      (!needle || [t.title, t.ref, t.kind.replace('_', ' '), ...t.details.map((d) => d[1])].some((x) => x.toLowerCase().includes(needle)) || txAmount(t).replace(/[^\d.]/g, '').includes(needle.replace(/[^\d.]/g, '') || '§')),
+  );
+  // Group by day so long lists are easy to scan.
+  const groups: [string, Tx[]][] = [];
+  for (const t of txs) {
+    const d = new Date(t.at);
+    const today = new Date();
+    const y = new Date(Date.now() - 86_400_000);
+    const key = d.toDateString() === today.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' });
+    const g = groups[groups.length - 1];
+    if (g && g[0] === key) g[1].push(t);
+    else groups.push([key, [t]]);
+  }
   return (
     <div className="tab">
-      <h1 className="tab-title">History</h1>
-      <div className="chips">
+      <div className="hist-head">
+        <h1 className="tab-title">History</h1>
+        <button className="btn btn-secondary btn-sm" onClick={() => push('statement')}>
+          <Icon name="download" size={16} /> Statement
+        </button>
+      </div>
+      <label className="search">
+        <Icon name="search" size={18} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, reference or amount" type="search" />
+      </label>
+      <div className="chips scroll">
         {filters.map((x) => (
           <button key={x} className={`chip${x === f ? ' chip-on' : ''}`} onClick={() => setF(x)}>
             {x}
           </button>
         ))}
       </div>
-      {txs.length === 0 ? <Empty icon="history" title="Nothing here yet" body="Your transactions will appear here." /> : <TxList txs={txs} />}
+      <div className="chips scroll">
+        {periods.map((x) => (
+          <button key={x} className={`chip sm${x === period ? ' chip-on' : ''}`} onClick={() => setPeriod(x)}>
+            {x}
+          </button>
+        ))}
+      </div>
+      {txs.length === 0 ? (
+        <Empty icon="history" title={me.txs.length ? 'No matches' : 'Nothing here yet'} body={me.txs.length ? 'Try another search or time range.' : 'Your transactions will appear here.'} />
+      ) : (
+        groups.map(([k, list]) => (
+          <section key={k} className="day-group">
+            <h3>{k}</h3>
+            <TxList txs={list} hide={me.hideBalance} />
+          </section>
+        ))
+      )}
     </div>
   );
 }
@@ -275,6 +330,9 @@ export function Me({ me, onLogout }: { me: User; onLogout: () => void }) {
       <div className="list-card">
         {(
           [
+            ['sparkle', 'Rewards and invites', 'rewards'],
+            ['user', 'Saved recipients', 'recipients'],
+            ['shield', 'Security', 'security'],
             ['trend', 'Current rates', 'rates'],
             ['help', 'Help & support', 'support'],
           ] as const

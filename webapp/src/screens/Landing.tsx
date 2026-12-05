@@ -5,6 +5,7 @@ import { knockRates, rateLabel, useRates } from '../lib/rates';
 import { naira, useMe } from '../lib/store';
 import { Mark } from '../ui/kit';
 import { Icon } from '../ui/Icon';
+import { SiteFooter, WHATSAPP } from './Legal';
 
 const go = (start?: 'signup' | 'login') => window.location.assign(start ? `/app?start=${start}` : '/app');
 
@@ -60,6 +61,9 @@ export function Landing() {
     };
     onScroll();
     el.addEventListener('scroll', onScroll, { passive: true });
+    // Links from the legal pages land here as /#section.
+    const h = location.hash.slice(1);
+    if (h && /^[a-z]+$/.test(h)) setTimeout(() => document.getElementById(h)?.scrollIntoView(), 80);
     return () => el.removeEventListener('scroll', onScroll);
   }, []);
 
@@ -241,7 +245,7 @@ export function Landing() {
           <h2>Questions, answered.</h2>
           <p className="lead">
             Still stuck?{' '}
-            <a href="https://wa.me/447575895007" target="_blank" rel="noopener noreferrer">
+            <a href={WHATSAPP} target="_blank" rel="noopener noreferrer">
               Message us on WhatsApp
             </a>
             .
@@ -270,39 +274,7 @@ export function Landing() {
         </div>
       </section>
 
-      <footer className="site-foot">
-        <div className="foot-top">
-          <a className="pill-logo" href="/">
-            <Mark size={26} /> <b>Knock</b>
-          </a>
-          <div className="foot-links">
-            {sections.slice(1).map(([id, label]) => (
-              <a key={id} onClick={() => jump(id)}>
-                {label}
-              </a>
-            ))}
-          </div>
-        </div>
-        <p>Support: +44 7575 895007 (phone and WhatsApp)</p>
-        <p>Preview site running on a sandbox. No real money moves here.</p>
-        <p>
-          Photos on{' '}
-          {Object.values(photos).map((ph, i) => (
-            <span key={ph.id}>
-              {i > 0 && ', '}
-              <a href={`${ph.url}?utm_source=knock&utm_medium=referral`} target="_blank" rel="noopener noreferrer">
-                {ph.by}
-              </a>
-            </span>
-          ))}{' '}
-          via{' '}
-          <a href="https://unsplash.com/?utm_source=knock&utm_medium=referral" target="_blank" rel="noopener noreferrer">
-            Unsplash
-          </a>
-          .
-        </p>
-        <p>© {new Date().getFullYear()} Knock. Built in Nigeria.</p>
-      </footer>
+      <SiteFooter onJump={jump} />
     </div>
   );
 }

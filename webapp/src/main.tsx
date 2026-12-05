@@ -3,9 +3,25 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import './lib/install';
 
+// A friend's invite link (?ref=CODE) is remembered until they sign up.
+try {
+  const ref = new URLSearchParams(location.search).get('ref');
+  if (ref) localStorage.setItem('knock.ref', ref.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12));
+} catch {
+  /* private mode */
+}
+// A password reset link can land on the website: send it to the app, keeping the token.
+if (!location.pathname.startsWith('/app') && /type=recovery/.test(location.hash)) location.replace('/app' + location.hash);
+
 // The website and the app load separately, so visitors to the website don't download the app.
-const isApp = window.location.pathname.startsWith('/app');
-const Page = isApp ? lazy(() => import('./App').then((m) => ({ default: m.App }))) : lazy(() => import('./screens/Landing').then((m) => ({ default: m.Landing })));
+const path = window.location.pathname.replace(/\/+$/, '') || '/';
+const isApp = path.startsWith('/app');
+const isLegal = ['/privacy', '/terms', '/risk', '/cookies'].includes(path);
+const Page = isApp
+  ? lazy(() => import('./App').then((m) => ({ default: m.App })))
+  : isLegal
+    ? lazy(() => import('./screens/Legal').then((m) => ({ default: () => <m.LegalPage path={path} /> })))
+    : lazy(() => import('./screens/Landing').then((m) => ({ default: m.Landing })));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

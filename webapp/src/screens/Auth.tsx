@@ -149,7 +149,7 @@ export function InstallSheet({ open, onClose }: { open: boolean; onClose: () => 
   );
 }
 
-export function LogIn({ back, toSignup }: { back: () => void; toSignup: () => void }) {
+export function LogIn({ back, toSignup, toForgot }: { back: () => void; toSignup: () => void; toForgot: () => void }) {
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
@@ -180,6 +180,9 @@ export function LogIn({ back, toSignup }: { back: () => void; toSignup: () => vo
       <Field label="Password">
         <input value={pw} onChange={(e) => setPw(e.target.value)} type="password" autoComplete="current-password" />
       </Field>
+      <a className="forgot" onClick={toForgot} role="button">
+        Forgot password?
+      </a>
       {err && <p className="form-err">{err}</p>}
       <Button type="submit" disabled={busy}>
         {busy ? 'Logging in…' : 'Log In'}

@@ -26,7 +26,10 @@ export type TxKind =
   | 'electricity'
   | 'cable'
   | 'betting'
-  | 'gift_send';
+  | 'gift_send'
+  | 'transfer_out'
+  | 'transfer_in'
+  | 'reward';
 
 export type Tx = {
   id: string;
@@ -65,7 +68,16 @@ export type User = {
   notices: Notice[];
   accountNumber: string;
   hideBalance: boolean;
+  referralCode?: string;
+  beneficiaries?: Beneficiary[];
+  alerts?: RateAlert[];
+  disputes?: Dispute[];
+  kyc3?: { address: string; city: string; state: string; doc: string; status: 'review' | 'approved'; at: number };
 };
+
+export type Beneficiary = { id: string; kind: 'knock' | 'bank'; name: string; account: string; bank?: string };
+export type RateAlert = { id: string; side: 'buy' | 'sell'; dir: 'below' | 'above'; rate: number; at: number; firedAt?: number };
+export type Dispute = { id: string; txId: string; reason: string; details: string; status: 'open' | 'resolved'; at: number };
 
 type DB = { users: Record<string, User>; session: string | null };
 
@@ -107,6 +119,7 @@ let db: DB = mode === 'local' ? load() : { users: {}, session: null };
 let cur: User | null = null; // cloud mode: the signed-in person
 let uid: string | null = null;
 export type SessionState = 'loading' | 'out' | 'in';
+let recovering = false;
 let session: SessionState = mode === 'cloud' ? 'loading' : 'in';
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -201,7 +214,7 @@ async function openSession(userId: string, email: string) {
   if (!sb) return;
   uid = userId;
   const [{ data: p, error: pe }, { data: w, error: we }] = await Promise.all([
-    sb.from('profiles').select('name, phone, account_number, tier, created_at').eq('id', userId).single(),
+    sb.from('profiles').select('name, phone, account_number, tier, created_at, referral_code').eq('id', userId).single(),
     sb.from('wallets').select('state').eq('user_id', userId).single(),
   ]);
   if (pe || we || !p || !w) throw new Error('Could not load your account. Check your connection and try again.');
@@ -214,6 +227,7 @@ async function openSession(userId: string, email: string) {
     phone: p.phone,
     tier: p.tier,
     accountNumber: p.account_number,
+    referralCode: p.referral_code,
     createdAt: st.createdAt ?? new Date(p.created_at).getTime(),
     passwordHash: '',
   });
@@ -221,6 +235,7 @@ async function openSession(userId: string, email: string) {
   session = 'in';
   emit();
   if (fresh) await save();
+  void loadRewards();
 
   channel?.unsubscribe();
   channel = sb
@@ -229,8 +244,13 @@ async function openSession(userId: string, email: string) {
       const row = msg.new as { state: User; writer: string | null };
       if (!cur || row.writer === clientId) return;
       // Another device changed the wallet: show it here right away.
-      cur = normalize({ ...row.state, email: cur.email, passwordHash: '' });
+      cur = normalize({ ...row.state, name: cur.name, phone: cur.phone, email: cur.email, referralCode: cur.referralCode, passwordHash: '' });
       emit();
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rewards', filter: `user_id=eq.${userId}` }, (msg) => {
+      const r = msg.new as { note: string; amount: number };
+      void loadRewards();
+      if (cur) mutate((x) => notify(x, `You earned ${naira(r.amount, 0)}`, r.note));
     })
     .subscribe();
 }
@@ -255,6 +275,12 @@ if (sb) {
     }
   });
   sb.auth.onAuthStateChange((ev, s) => {
+    if (ev === 'PASSWORD_RECOVERY') {
+      recovering = true;
+      emit();
+      if (s && !cur) void openSession(s.user.id, s.user.email ?? '').catch(() => undefined);
+      return;
+    }
     if (ev === 'SIGNED_OUT') closeSession();
     else if (ev === 'TOKEN_REFRESHED' && s && !cur) void openSession(s.user.id, s.user.email ?? '').catch(() => undefined);
   });
@@ -315,10 +341,17 @@ function checkSignup(input: { name: string; email: string; phone: string; passwo
   return email;
 }
 
-export async function signUp(input: { name: string; email: string; phone: string; password: string }) {
+export async function signUp(input: { name: string; email: string; phone: string; password: string; ref?: string }) {
   const email = checkSignup(input);
   if (sb) {
-    const { error } = await sb.functions.invoke('knock-signup', { body: { ...input, email } });
+    const ref = (() => {
+      try {
+        return localStorage.getItem('knock.ref') ?? '';
+      } catch {
+        return '';
+      }
+    })();
+    const { error } = await sb.functions.invoke('knock-signup', { body: { ...input, email, ref: input.ref ?? ref } });
     if (error) {
       let msg = 'Could not create your account. Check your connection and try again.';
       try {
@@ -416,6 +449,26 @@ function addTx(u: User, tx: Omit<Tx, 'id' | 'ref' | 'at'>): Tx {
 function debit(u: User, amount: number) {
   if (amount <= 0) throw new Error('Enter an amount above zero.');
   if (u.balance < amount) throw new Error(`Not enough balance. You have ${naira(u.balance)}.`);
+  checkLimit(u, amount);
+}
+
+/** Money out today (Naira), for the tier's daily limit. */
+export function spentToday(u: User) {
+  const d0 = new Date();
+  d0.setHours(0, 0, 0, 0);
+  return u.txs.filter((t) => t.at >= d0.getTime() && t.amount < 0 && t.status !== 'failed').reduce((s, t) => s - t.amount, 0);
+}
+
+function checkLimit(u: User, amount: number) {
+  const rule = tierRules[u.tier];
+  if (!rule) return;
+  const left = rule.daily - spentToday(u);
+  if (amount > left)
+    throw new Error(
+      left <= 0
+        ? `You've reached today's Tier ${u.tier} limit of ${naira(rule.daily, 0)}. ${u.tier < 3 ? 'Verify to a higher tier to raise it.' : 'It resets at midnight.'}`
+        : `That's over your daily limit. You can send ${naira(left)} more today on Tier ${u.tier}.`,
+    );
 }
 
 function round2(n: number) {
@@ -426,6 +479,7 @@ function round2(n: number) {
 export function tick() {
   const u = current();
   if (!u) return;
+  void approveTier3IfDue(u);
   const now = Date.now();
   const due = (t: Tx) =>
     t.status === 'pending' &&
@@ -792,6 +846,240 @@ export function payBill(p: { kind: 'airtime' | 'data' | 'electricity' | 'cable' 
     tx = addTx(u, { kind: p.kind, title: `${labels[p.kind]} · ${p.provider}`, amount: -p.amount, status: 'completed', details });
   });
   return tx;
+}
+
+// ---------------------------------------------------------------------------
+// Password and PIN
+
+export async function requestPasswordReset(emailRaw: string) {
+  const email = emailRaw.trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter the email you signed up with.');
+  if (!sb) throw new Error('Password reset needs the online version of Knock. Sandbox accounts in this browser cannot be reset.');
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/app?reset=1` });
+  if (error) throw new Error(/rate/i.test(error.message) ? 'Too many reset emails. Wait a few minutes and try again.' : 'Could not send the reset email. Try again.');
+}
+
+export function useRecovery() {
+  return useSyncExternalStore(subscribe, () => recovering);
+}
+
+/** Sets a new password after the reset link, or from Me > Security. */
+export async function setNewPassword(password: string) {
+  if (password.length < 8) throw new Error('Use at least 8 characters for your password.');
+  if (!sb) {
+    const u = me();
+    db.users = { ...db.users, [u.email]: { ...u, passwordHash: await hash(password) } };
+    commit();
+    return;
+  }
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) throw new Error(/same/i.test(error.message) ? 'Choose a password you have not used before.' : 'Could not change your password. Try again.');
+  recovering = false;
+  emit();
+}
+
+export async function changePassword(current: string, next: string) {
+  const u = me();
+  if (sb) {
+    const { error } = await sb.auth.signInWithPassword({ email: u.email, password: current });
+    if (error) throw new Error('Your current password is not correct.');
+  } else if (u.passwordHash !== (await hash(current))) throw new Error('Your current password is not correct.');
+  await setNewPassword(next);
+}
+
+export async function changePin(current: string, next: string) {
+  if (!(await checkPin(current))) throw new Error('Your current PIN is not correct.');
+  if (current === next) throw new Error('Choose a different PIN.');
+  await setPin(next);
+}
+
+// ---------------------------------------------------------------------------
+// Send money: to another Knock user, or to any bank account
+
+export async function findKnockUser(q: string): Promise<{ name: string; account: string } | null> {
+  const clean = q.replace(/\s/g, '');
+  if (clean.length < 10) return null;
+  if (sb) {
+    const { data, error } = await sb.rpc('find_knock_user', { q: clean });
+    if (error) throw new Error('Could not look that up. Check your connection.');
+    const r = (data as { name: string; account_number: string }[])?.[0];
+    return r ? { name: r.name, account: r.account_number } : null;
+  }
+  const self = me();
+  const phone = clean.replace(/^\+?234/, '0');
+  const u = Object.values(db.users).find((x) => x.email !== self.email && (x.accountNumber === clean || x.phone.replace(/^\+?234/, '0') === phone));
+  if (!u) return null;
+  const [f, l] = u.name.split(' ');
+  return { name: f + (l ? ` ${l[0]}.` : ''), account: u.accountNumber };
+}
+
+export async function sendToKnock(account: string, name: string, amount: number, note: string, save?: boolean) {
+  const u = me();
+  if (amount < 100) throw new Error('The minimum is ₦100.');
+  if (amount > u.balance) throw new Error(`Not enough balance. You have ${naira(u.balance)}.`);
+  checkLimit(u, amount);
+  if (sb && uid) {
+    clearTimeout(saveTimer);
+    await save_();
+    const { data, error } = await sb.rpc('send_to_knock', { to_account: account, amount, note });
+    if (error) throw new Error(error.message || 'Could not send. Try again.');
+    cur = normalize({ ...(data as User), name: u.name, phone: u.phone, email: u.email, referralCode: u.referralCode, passwordHash: '' });
+    emit();
+  } else {
+    const to = Object.values(db.users).find((x) => x.accountNumber === account);
+    if (!to) throw new Error('We could not find that Knock account.');
+    const r = ref();
+    const extra: [string, string][] = note.trim() ? [['Note', note.trim()]] : [];
+    mutate((x) => {
+      debit(x, amount);
+      addTx(x, { kind: 'transfer_out', title: `To ${to.name}`, amount: -amount, status: 'completed', details: [['To', to.name], ['Knock account', to.accountNumber], ...extra] });
+      x.txs[0].ref = r;
+    });
+    const t = { ...db.users[to.email] };
+    addTx(t, { kind: 'transfer_in', title: `From ${u.name}`, amount, status: 'completed', details: [['From', u.name], ['Knock account', u.accountNumber], ...extra] });
+    t.txs[0].ref = r;
+    notify(t, `You received ${naira(amount)}`, `From ${u.name}${note.trim() ? ': ' + note.trim() : ''}`);
+    db.users = { ...db.users, [t.email]: t };
+    commit();
+  }
+  if (save) saveBeneficiary({ kind: 'knock', name, account });
+  return me().txs[0];
+}
+const save_ = () => save();
+
+export function saveBeneficiary(b: Omit<Beneficiary, 'id'>) {
+  mutate((u) => {
+    const list = (u.beneficiaries ?? []).filter((x) => !(x.kind === b.kind && x.account === b.account && x.bank === b.bank));
+    u.beneficiaries = [{ ...b, id: rid('ben') }, ...list].slice(0, 20);
+  });
+}
+
+export function removeBeneficiary(id: string) {
+  mutate((u) => (u.beneficiaries = (u.beneficiaries ?? []).filter((b) => b.id !== id)));
+}
+
+/** Sandbox name check for a bank account (NIBSS name enquiry in production). */
+export function resolveAccountName(bank: string, account: string) {
+  if (!/^\d{10}$/.test(account)) return '';
+  const first = ['ADAEZE', 'CHINEDU', 'FUNMI', 'IBRAHIM', 'NGOZI', 'TUNDE', 'AMAKA', 'SEUN', 'BLESSING', 'EMEKA'];
+  const last = ['OKAFOR', 'ADEYEMI', 'BELLO', 'EZE', 'OGUNLEYE', 'MUSA', 'NWOSU', 'BALOGUN', 'OKORO', 'ABUBAKAR'];
+  let h = 0;
+  for (const c of bank + account) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `${first[h % 10]} ${last[(h >> 4) % 10]}`;
+}
+
+export function sendToBank(bank: string, account: string, amount: number, note: string, save?: boolean) {
+  const name = resolveAccountName(bank, account);
+  let tx!: Tx;
+  mutate((u) => {
+    if (!tierRules[u.tier]?.canWithdraw) throw new Error('Verify your BVN and NIN (Tier 2) to send to a bank.');
+    if (!/^\d{10}$/.test(account)) throw new Error('Account numbers are 10 digits.');
+    debit(u, amount);
+    tx = addTx(u, {
+      kind: 'withdrawal',
+      title: `To ${name} · ${bankName(bank)}`,
+      amount: -amount,
+      status: 'completed',
+      details: [['Bank', bankName(bank)], ['Account', account], ['Account name', name + ' (sandbox)'], ['Fee', naira(0)], ...(note.trim() ? ([['Note', note.trim()]] as [string, string][]) : [])],
+    });
+  });
+  if (save) saveBeneficiary({ kind: 'bank', name, account, bank });
+  return tx;
+}
+
+// ---------------------------------------------------------------------------
+// Rewards: ₦100 welcome bonus after the first completed dollar trade, ₦5,000 when
+// a friend you invited passes $500 in completed trades. Worked out on the server.
+
+export type Reward = { id: string; kind: 'welcome' | 'referral'; amount: number; note: string; created_at: string };
+let rewards: Reward[] = [];
+const qualifying = ['usd_buy', 'usd_sell', 'usd_cashout', 'usd_onramp'];
+
+async function loadRewards() {
+  if (!sb || !uid) return;
+  const { data } = await sb.from('rewards').select('id, kind, amount, note, created_at').order('created_at', { ascending: false });
+  rewards = (data as Reward[]) ?? [];
+  emit();
+}
+
+export function useRewards(): Reward[] {
+  const u = useMe();
+  const list = useSyncExternalStore(subscribe, () => rewards);
+  if (sb || !u) return list;
+  // Browser-only sandbox: the welcome bonus is worked out here.
+  const first = [...u.txs].reverse().find((t) => qualifying.includes(t.kind) && t.status === 'completed');
+  return first ? [{ id: 'welcome', kind: 'welcome', amount: 100, note: 'Welcome bonus for your first completed trade', created_at: new Date(first.at).toISOString() }] : [];
+}
+
+export const tradeVolumeUsd = (u: User) => u.txs.filter((t) => qualifying.includes(t.kind) && t.status === 'completed').reduce((s, t) => s + Math.abs(t.usd ?? 0), 0);
+
+export type Referral = { name: string; joined: string; volume_usd: number; rewarded: boolean };
+export async function myReferrals(): Promise<Referral[]> {
+  if (!sb) return [];
+  const { data, error } = await sb.rpc('my_referrals');
+  if (error) throw new Error('Could not load your invites.');
+  return (data as Referral[]) ?? [];
+}
+
+export function referralCode(u: User) {
+  if (u.referralCode) return u.referralCode;
+  let h = 0;
+  for (const c of u.email) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return (u.name.split(' ')[0].replace(/[^A-Za-z]/g, '').slice(0, 6).toUpperCase() || 'KNOCK') + String(h % 10000).padStart(4, '0');
+}
+
+export const inviteLink = (u: User) => `${location.origin}/?ref=${referralCode(u)}`;
+
+// ---------------------------------------------------------------------------
+// Tier 3: address and proof of address
+
+export const nigerianStates = ['Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT Abuja', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara'];
+
+export function submitTier3(p: { address: string; city: string; state: string; doc: string; file: string }) {
+  if (p.address.trim().length < 6) throw new Error('Enter your house number and street.');
+  if (p.city.trim().length < 2) throw new Error('Enter your city or town.');
+  if (!p.state) throw new Error('Choose your state.');
+  if (!p.file) throw new Error('Add a photo or PDF of your proof of address.');
+  mutate((u) => {
+    if (u.tier < 2) throw new Error('Verify your BVN and NIN (Tier 2) first.');
+    u.kyc3 = { address: p.address.trim(), city: p.city.trim(), state: p.state, doc: p.doc, status: 'review', at: Date.now() };
+    notify(u, 'Address check started', 'We are reviewing your proof of address. It usually takes a few minutes.', true);
+  });
+}
+
+let approving = false;
+async function approveTier3IfDue(u: User) {
+  const k = u.kyc3;
+  if (!k || k.status !== 'review' || Date.now() - k.at < 15_000 || approving) return;
+  approving = true;
+  try {
+    if (sb) {
+      const { error } = await sb.rpc('sandbox_verify_tier3', { address: k.address, city: k.city, state: k.state });
+      if (error) return;
+    }
+    mutate((x) => {
+      x.tier = 3;
+      x.kyc3 = { ...k, status: 'approved' };
+      notify(x, 'You are now Tier 3', 'Your address is verified and your daily limit is now ₦50,000,000.');
+    });
+  } finally {
+    approving = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Statements
+
+export function statementRows(u: User, from: number, to: number) {
+  return u.txs.filter((t) => t.at >= from && t.at <= to).sort((a, b) => a.at - b.at);
+}
+
+export function statementCsv(u: User, from: number, to: number) {
+  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const lines = [['Date', 'Description', 'Reference', 'Status', 'Naira', 'Dollars'].join(',')];
+  for (const t of statementRows(u, from, to))
+    lines.push([new Date(t.at).toISOString().replace('T', ' ').slice(0, 16), esc(t.title), t.ref, t.status, t.usd === undefined ? t.amount.toFixed(2) : '', t.usd !== undefined ? t.usd.toFixed(2) : ''].join(','));
+  return lines.join('\n');
 }
 
 export function rawState() {

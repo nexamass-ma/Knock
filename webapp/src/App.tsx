@@ -2,7 +2,8 @@ import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { back, reset, Route, useHomeTick, useStack } from './lib/nav';
 import { refreshRates } from './lib/rates';
 import { haptic, useEdgeSwipeBack, usePullToRefresh } from './lib/feel';
-import { logOut, tick, useMe, useSession, User } from './lib/store';
+import { logOut, tick, useMe, useRecovery, useSession, User } from './lib/store';
+import { ChangePassword, ChangePin, ForgotPassword, NewPassword, Recipients, Rewards, Security, SendMoney, Statement, Tier3 } from './screens/More';
 import { CreatePin, LogIn, SignUp, Welcome } from './screens/Auth';
 import { Deposit, Done, Notifications, Profile, Support, TxDetail, Verify, Withdraw } from './screens/Money';
 import { History, Home, Me, Trade } from './screens/Tabs';
@@ -16,7 +17,8 @@ type Tab = 'home' | 'dollars' | 'trade' | 'history' | 'me';
 export function App() {
   const me = useMe();
   const session = useSession();
-  const [auth, setAuth] = useState<'welcome' | 'signup' | 'login'>(() => {
+  const recovery = useRecovery();
+  const [auth, setAuth] = useState<'welcome' | 'signup' | 'login' | 'forgot'>(() => {
     const s = new URLSearchParams(window.location.search).get('start');
     return s === 'signup' || s === 'login' ? s : 'welcome';
   });
@@ -35,12 +37,15 @@ export function App() {
         <Mark size={56} />
       </div>
     );
+  else if (recovery) body = <NewPassword />;
   else if (!me) {
     body =
       auth === 'signup' ? (
         <SignUp back={() => setAuth('welcome')} toLogin={() => setAuth('login')} />
       ) : auth === 'login' ? (
-        <LogIn back={() => setAuth('welcome')} toSignup={() => setAuth('signup')} />
+        <LogIn back={() => setAuth('welcome')} toSignup={() => setAuth('signup')} toForgot={() => setAuth('forgot')} />
+      ) : auth === 'forgot' ? (
+        <ForgotPassword back={() => setAuth('login')} />
       ) : (
         <Welcome go={setAuth} />
       );
@@ -225,6 +230,22 @@ function StackScreen({ route, me }: { route: Route; me: User }) {
       return <BillsHub />;
     case 'bill':
       return <Bill me={me} kind={p.kind as 'airtime'} preset={p} />;
+    case 'security':
+      return <Security />;
+    case 'changePassword':
+      return <ChangePassword />;
+    case 'changePin':
+      return <ChangePin />;
+    case 'send':
+      return <SendMoney me={me} initial={p} />;
+    case 'recipients':
+      return <Recipients me={me} />;
+    case 'tier3':
+      return <Tier3 me={me} />;
+    case 'statement':
+      return <Statement me={me} />;
+    case 'rewards':
+      return <Rewards me={me} />;
     case 'historyAll':
       return <HistoryScreen me={me} />;
     default:
