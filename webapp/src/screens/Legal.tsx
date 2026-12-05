@@ -32,14 +32,6 @@ export function SiteFooter({ onJump }: { onJump?: (id: string) => void }) {
           <b>Knock</b>
         </a>
         <p className="foot-tag">Your money moves when you do.</p>
-        <a className="foot-chat" href={WHATSAPP} target="_blank" rel="noopener noreferrer">
-          <WhatsAppIcon />
-          <span>
-            <b>Chat with support</b>
-            <small>Chat us directly on WhatsApp</small>
-          </span>
-          <Icon name="arrowUpRight" size={18} />
-        </a>
       </div>
 
       <div className="foot-cols">
@@ -70,10 +62,8 @@ export function SiteFooter({ onJump }: { onJump?: (id: string) => void }) {
           <h4>Contact</h4>
           <span className="foot-small">Phone number (UK)</span>
           <a href={SUPPORT_TEL}>{SUPPORT_PHONE}</a>
-          <span className="foot-small">WhatsApp</span>
-          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer">
-            Chat with support
-          </a>
+          <span className="foot-small">Support chat</span>
+          <a href="/app">In the app, under Me</a>
         </nav>
       </div>
 
@@ -101,16 +91,6 @@ export function SiteFooter({ onJump }: { onJump?: (id: string) => void }) {
   );
 }
 
-function WhatsAppIcon() {
-  return (
-    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.6 0-3.1-.4-4.4-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2c0 1.3.9 2.5 1 2.7.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.2-.3-.2-.6-.4z"
-      />
-    </svg>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Legal pages
@@ -143,7 +123,7 @@ const docs: Record<string, Doc> = {
       ['Rewards', <p>The welcome bonus and referral rewards are bonus credit, not cash, and cannot be withdrawn. We may withhold or remove rewards gained through self-referral, fake accounts or misuse.</p>],
       ['When we may restrict your account', <p>We may pause or close your account if we suspect fraud, if the law requires it, or if you break these terms. Where we can, we will tell you why.</p>],
       ['Changes', <p>We may update these terms. If a change matters, we will tell you before it takes effect.</p>],
-      ['Contact', <p>Message us on WhatsApp or call {SUPPORT_PHONE}.</p>],
+      ['Contact', <p>Call {SUPPORT_PHONE}, or chat with support in the Knock app under Me, Help &amp; support.</p>],
     ],
   },
   '/risk': {
@@ -212,9 +192,9 @@ export function LegalPage({ path }: { path: string }) {
         ))}
         <div className="legal-help">
           <b>Questions about this page?</b>
-          <p>Our team is a message away.</p>
-          <a className="btn-wa" href={WHATSAPP} target="_blank" rel="noopener noreferrer">
-            <WhatsAppIcon /> Chat us on WhatsApp
+          <p>Call us on {SUPPORT_PHONE}, or chat with support inside the app.</p>
+          <a className="btn-call" href={SUPPORT_TEL}>
+            Call {SUPPORT_PHONE}
           </a>
         </div>
       </main>

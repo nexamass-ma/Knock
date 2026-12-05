@@ -3071,7 +3071,7 @@ textarea {
   height: 44px;
   padding: 9px;
   border-radius: 50%;
-  background: #25d366;
+  background: #00b140;
   color: #fff;
   flex: none;
 }
@@ -3295,7 +3295,7 @@ textarea {
 .legal-help p {
   color: var(--ink-2);
 }
-.btn-wa {
+.btn-call {
   margin-top: 10px;
   display: inline-flex;
   align-items: center;
@@ -3308,7 +3308,7 @@ textarea {
   font-weight: 650;
   transition: transform 0.14s var(--ease);
 }
-.btn-wa:active {
+.btn-call:active {
   transform: scale(0.97);
 }
 .legal-foot {

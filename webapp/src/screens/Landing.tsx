@@ -5,7 +5,7 @@ import { knockRates, rateLabel, useRates } from '../lib/rates';
 import { naira, useMe } from '../lib/store';
 import { Mark } from '../ui/kit';
 import { Icon } from '../ui/Icon';
-import { SiteFooter, WHATSAPP } from './Legal';
+import { SiteFooter, SUPPORT_PHONE, SUPPORT_TEL } from './Legal';
 
 const go = (start?: 'signup' | 'login') => window.location.assign(start ? `/app?start=${start}` : '/app');
 
@@ -245,9 +245,7 @@ export function Landing() {
           <h2>Questions, answered.</h2>
           <p className="lead">
             Still stuck?{' '}
-            <a href={WHATSAPP} target="_blank" rel="noopener noreferrer">
-              Message us on WhatsApp
-            </a>
+            Call <a href={SUPPORT_TEL}>{SUPPORT_PHONE}</a> or chat with us in the app
             .
           </p>
         </div>
