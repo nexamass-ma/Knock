@@ -4109,3 +4109,263 @@ textarea {
 body {
   font-weight: 460;
 }
+
+/* =====================================================================
+   POLISH: one design language, calmer motion, accessibility (2026-12-05)
+   ===================================================================== */
+:root {
+  --ink-3: #69736d; /* was too faint on the off-white background */
+  --r-card: 22px;
+}
+
+/* Every hero card shares the same deep-green glass */
+.usd-card,
+.reward-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(120% 140% at 100% 0%, #0b6b35 0%, #06331b 45%, var(--deep) 100%);
+  border-radius: 28px;
+  padding: 20px;
+  box-shadow: 0 20px 44px -18px rgba(0, 120, 50, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.usd-card > span,
+.reward-card span {
+  color: rgba(255, 255, 255, 0.72);
+  opacity: 1;
+}
+.usd-card .ba-main {
+  color: var(--deep);
+}
+.reward-card .bal {
+  font-size: 38px;
+  font-weight: 800;
+}
+
+/* Glow: transform-only animation, no blur filter (cheap on low-end phones) */
+.bal-glow {
+  filter: none;
+  will-change: transform;
+  animation-duration: 9s;
+}
+
+/* Focus: visible for keyboards, invisible for taps */
+:focus-visible {
+  outline: 2.5px solid var(--green);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Comfortable touch targets */
+.iconbtn {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+}
+.chip {
+  min-height: 40px;
+}
+.btn-sm {
+  height: 42px;
+  border-radius: 999px;
+}
+
+/* Buttons: soft disabled state, consistent secondary */
+.btn:disabled {
+  opacity: 1;
+  background: #e4e8e3;
+  color: #9aa39d;
+  box-shadow: none;
+}
+.btn-secondary {
+  background: #e3f8ea;
+  color: #007a2c;
+}
+.btn-ghost {
+  color: var(--ink-2);
+}
+
+/* Topbar: quieter, titles centred and weighted like the rest */
+.topbar h1 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* Fields: one height, one radius, a soft focus glow */
+.field input,
+.field select,
+.prefix {
+  min-height: 52px;
+  border-radius: 16px;
+  transition: box-shadow 0.18s, border-color 0.18s;
+}
+.field input:focus,
+.field select:focus,
+.prefix:focus-within {
+  box-shadow: 0 0 0 4px rgba(0, 177, 64, 0.12);
+}
+.form-err {
+  background: #fff1f0;
+  color: #b42318;
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-size: 14px;
+  animation: shake 0.35s var(--ease);
+}
+@keyframes shake {
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+/* Cards and receipts share the soft white card */
+.acct-card,
+.quote,
+.receipt,
+.sandbox-box {
+  background: #fff;
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-1);
+}
+.sandbox-box {
+  border: 1px dashed #d8ddd8;
+}
+.banner {
+  border-radius: 16px;
+  padding: 12px 14px;
+}
+.banner-info {
+  background: #fff;
+  box-shadow: var(--shadow-1);
+}
+
+/* Gated screens (verify first, nothing yet): sit in the visual centre */
+.screen-body > .empty:first-child {
+  margin-top: 8vh;
+}
+.empty b {
+  font-size: 17px;
+  font-weight: 750;
+}
+
+/* Sheets: rounder, softer scrim */
+.sheet {
+  border-radius: 28px 28px 0 0;
+}
+.sheet-scrim {
+  background: rgba(7, 20, 13, 0.38);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: fade 0.2s ease;
+}
+@keyframes fade {
+  from { opacity: 0; }
+}
+
+/* Keypad: soft round keys */
+.keypad button {
+  border-radius: 999px;
+  font-weight: 650;
+}
+
+/* Desktop and tablet sidebar: same active pill as the phone bar */
+@media (min-width: 960px) {
+  .side > button {
+    border-radius: 14px;
+    transition: background-color 0.18s, color 0.18s;
+  }
+  .side > button.on {
+    background: var(--deep);
+    color: #fff;
+  }
+  .side > button.on span {
+    color: var(--lime);
+  }
+  .side {
+    background: #fff;
+    box-shadow: 1px 0 0 rgba(7, 20, 13, 0.05);
+  }
+}
+/* Tablets: give content room without stretching lines too long */
+@media (min-width: 700px) {
+  .tab,
+  .screen {
+    max-width: 680px;
+  }
+  .screen-body {
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+  .screen-footer {
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+}
+
+/* Loading: skeleton in the shape of Home */
+.skel {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  animation: fade 0.3s ease;
+}
+.skel .shimmer {
+  display: block;
+}
+.skel-head {
+  display: grid;
+  gap: 8px;
+}
+.skel-card {
+  border-radius: 28px;
+  padding: 20px;
+  background: radial-gradient(120% 140% at 100% 0%, #0b6b35 0%, #06331b 45%, var(--deep) 100%);
+}
+.skel-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 18px;
+}
+.skel-list .skel-row {
+  margin: 0;
+  padding: 10px 0;
+}
+.skel-grid,
+.skel-list {
+  background: #fff;
+  border-radius: 24px;
+  padding: 16px;
+  box-shadow: var(--shadow-1);
+}
+.skel-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+.skel-grid > span {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.shimmer.dark {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.08) 25%, rgba(255, 255, 255, 0.16) 50%, rgba(255, 255, 255, 0.08) 75%);
+  background-size: 200% 100%;
+}
+
+/* Tab switches cross-fade instead of jumping */
+.tab-in {
+  animation: fade 0.22s ease;
+}
+
+/* Lighter list rise: fewer moving parts on long screens */
+.tab > *:nth-child(n + 7),
+.screen-body > *:nth-child(n + 7) {
+  animation: none;
+}

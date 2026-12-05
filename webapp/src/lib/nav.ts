@@ -65,3 +65,10 @@ export function useHomeTick() {
     () => homeTick,
   );
 }
+
+// Test hook: lets automated screen checks open any screen when developer tools are on.
+try {
+  if (localStorage.getItem('knock.dev') === '1') (window as unknown as Record<string, unknown>).__knockNav = { push, reset };
+} catch {
+  /* ignore */
+}

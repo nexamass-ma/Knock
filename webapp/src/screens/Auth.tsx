@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { friendly } from '../lib/errors';
 import { canPrompt, markOffered, platform, promptInstall, shouldOfferInstall } from '../lib/install';
 import { bg, photos } from '../lib/photos';
 import { logIn, mode, setPin, signUp } from '../lib/store';
@@ -46,7 +47,7 @@ export function SignUp({ back, toLogin }: { back: () => void; toLogin: () => voi
     try {
       await signUp(f);
     } catch (x) {
-      setErr((x as Error).message);
+      setErr(friendly(x));
     } finally {
       setBusy(false);
     }
@@ -162,7 +163,7 @@ export function LogIn({ back, toSignup, toForgot }: { back: () => void; toSignup
     try {
       await logIn(email, pw);
     } catch (x) {
-      setErr((x as Error).message);
+      setErr(friendly(x));
     } finally {
       setBusy(false);
     }
@@ -212,7 +213,7 @@ export function CreatePin() {
       if (!first) {
         setFirst(next);
         setP('');
-      } else if (first === next) setPin(next).catch((e) => setErr((e as Error).message));
+      } else if (first === next) setPin(next).catch((e) => setErr(friendly(e)));
       else {
         setErr("PINs didn't match. Start again.");
         setFirst('');
