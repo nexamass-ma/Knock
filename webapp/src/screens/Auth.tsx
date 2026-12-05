@@ -1,29 +1,34 @@
 import { FormEvent, useState } from 'react';
+import { bg, photos } from '../lib/photos';
 import { logIn, setPin, signUp } from '../lib/store';
 import { Button, Field, Keypad, Mark, PinDots } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 
 export function Welcome({ go }: { go: (s: 'signup' | 'login') => void }) {
   return (
-    <div className="welcome">
-      <a className="welcome-brand" href="/">
-        <Mark size={30} />
-        <b>Knock</b>
-      </a>
-      <div className="welcome-stage">
-        <h1>
-          Money moves.
-          <br />
-          Make yours count.
-        </h1>
-        <p>Save in dollars, buy and sell at a locked rate, get paid from abroad, sell gift cards and pay bills. Your PIN approves every move.</p>
-      </div>
-      <div className="welcome-actions">
-        <Button onClick={() => go('signup')}>Create account</Button>
-        <Button kind="secondary" onClick={() => go('login')}>
-          Log in
-        </Button>
-        <small>Preview on a sandbox. No real money moves.</small>
+    <div className="welcome-wrap">
+      <div className="frame welcome" style={bg(photos.hero.id)}>
+        <a className="welcome-brand" href="/">
+          <Mark size={30} />
+          <b>Knock</b>
+        </a>
+        <div className="welcome-stage">
+          <h1>
+            Money moves.
+            <br />
+            Make yours count.
+          </h1>
+          <p>Save in dollars, buy and sell at a locked rate, get paid from abroad, sell gift cards and pay bills. Your PIN approves every move.</p>
+        </div>
+        <div className="welcome-actions">
+          <button className="btn-white" onClick={() => go('signup')}>
+            Create account
+          </button>
+          <button className="btn-glass" onClick={() => go('login')}>
+            Log in
+          </button>
+          <small>Preview on a sandbox. No real money moves.</small>
+        </div>
       </div>
     </div>
   );

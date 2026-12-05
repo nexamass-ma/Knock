@@ -13,6 +13,8 @@ const paths: Record<string, string> = {
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z',
   arrowUpRight: 'M7 17 17 7M8 7h9v9',
   arrowDownLeft: 'M17 7 7 17M16 17H7V8',
+  arrowRight: 'M5 12h14M13 6l6 6-6 6',
+  arrowDown: 'M12 5v14M6 13l6 6 6-6',
   tag: 'M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01',
   bag: 'M5 8h14l-1 12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM9 8V6a3 3 0 0 1 6 0v2',
   trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
