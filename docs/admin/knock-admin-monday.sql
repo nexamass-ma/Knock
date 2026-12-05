@@ -54,3 +54,10 @@ end $$;
 -- Check: this should list admin functions with "authenticated" only.
 select p.proname, p.proacl from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public' and p.proname like 'admin\_%' order by 1;
+
+-- 5. First owner: replace the email with the owner's Knock sign-in email.
+-- insert into knock_private.staff (user_id, email, name, role)
+-- select u.id, lower(u.email), coalesce(p.name, ''), 'owner'
+-- from auth.users u left join public.profiles p on p.id = u.id
+-- where lower(u.email) = 'owner@example.com'
+-- on conflict (user_id) do update set role = 'owner', active = true;
